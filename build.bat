@@ -15,6 +15,8 @@ set root=%root:~0,-1%
 :: working dir should be project root (same dir as this script)
 pushd %root%
 
+set "start=%TIME: =0%"
+
 @REM Set up x64 build environment to avoid x86/x64 library conflicts
 for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do (
     if not defined VSCMD_VER call "%%i\VC\Auxiliary\Build\vcvarsall.bat" x64 >nul 2>&1
@@ -42,6 +44,14 @@ del /f /q me_build.exe.old >nul 2>&1
 
 popd
 
+set "end=%TIME: =0%"
+set /a "start_cs=(1%start:~0,2%-100)*360000 + (1%start:~3,2%-100)*6000 + (1%start:~6,2%-100)*100 + (1%start:~9,2%-100)"
+set /a "end_cs=(1%end:~0,2%-100)*360000 + (1%end:~3,2%-100)*6000 + (1%end:~6,2%-100)*100 + (1%end:~9,2%-100)"
+set /a "diff=end_cs - start_cs"
+set /a "sec=diff / 100"
+set /a "cs=diff %% 100"
+if %cs% lss 10 set "cs=0%cs%"
+echo Build took %sec%.%cs% seconds
 
 popd
 endlocal
