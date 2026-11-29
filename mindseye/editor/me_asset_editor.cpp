@@ -246,10 +246,19 @@ bool meAssetEditorTick(AssetEditorContext& ctx)
 // Generic editor type drawing
 
 
+// Both meAsset and its typed references serialize as an asset ID.
+static bool IsAssetReference(const meTypeDescriptor& type)
+{
+    return type.serializerFn == meAssetSerializerFn ||
+        (type.thisType && type.thisType->serializerFn == meAssetSerializerFn);
+}
+
 static bool ResetTypedAssetToDefault(const meTypeDescriptor& type, void* data)
 {
-	if (!(type.thisType == &TD_MEASSET && type.templatedTypes.size > 0 && type.templatedTypes[0]))
+	if (!IsAssetReference(type) || !type.templatedTypes.size || !type.templatedTypes[0])
+	{
 		return false;
+	}
 
 	meAsset& asset = *(meAsset*)data;
 	asset.ResetReferenceToType((meAssetType)type.templatedTypes[0]->value);
@@ -653,11 +662,8 @@ bool DrawPrimitiveValue(const meTypeDescriptor& type, u8* data, const meTypeDesc
 
 		return drawCtx.changed;
 	}
-    else if (&type == &TD_MEASSET || type.thisType == &TD_MEASSET)
+    else if (IsAssetReference(type))
     {
-        // Matches both TD_MEASSET directly and intermediate typed-asset descriptors
-        // (e.g. g_typearg_entities_0 for DynArray<meTypedAsset<MAEntity>> elements),
-        // which have .thisType == &TD_MEASSET and carry the enum value in templatedTypes[0].
         meAsset& asset = *(meAsset*)data;
 	    changed = DrawAssetField(type, &asset, nullptr, ctx);
     }
@@ -737,7 +743,7 @@ static bool DrawTypeDescriptorFieldData(
 		ImGui::EndGroup();
 		ImGui::PopID();
     }
-	else if (fieldType == &TD_MEASSET || fieldType->thisType == &TD_MEASSET)
+	else if (IsAssetReference(*fieldType))
 	{
 		meAsset& asset = *(meAsset*)fieldData;
 		changed = DrawAssetField(field, &asset, parentType, ctx);

@@ -568,5 +568,4 @@ bool meTypeDescriptorEquals(
     return false;
 }
 
-extern meTypeDescriptor TD_DYNARRAY;
-extern meTypeDescriptor TD_MEMAP;
+meTypeDescriptor meMakeDynArrayDescriptor(meTypeDescriptor descriptor);

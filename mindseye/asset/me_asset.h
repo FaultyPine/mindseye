@@ -16,10 +16,6 @@ struct meTaskGraph;
 struct meTaskManager;
 
 
-#ifndef ME_REFLECTING
-#include "generatedtypes/me_asset.generated.h"
-#endif
-
 #define ME_DECLARE_ASSET_TYPES \
 X(MABadData, "")\
 X(MAScene, "scn")\
@@ -242,7 +238,8 @@ meAsset
 };
 
 template <meAssetType AssetTypeV>
-struct meTypedAsset : public meAsset
+struct MEREFLECT(type, Serializer=meAssetSerializerFn, Deserializer=meAssetDeserializerFn, Equals=meAssetEqualsFn)
+meTypedAsset : public meAsset
 {
     static constexpr meAssetType AssetType = AssetTypeV;
     meTypedAsset() : meAsset(MAID::Of<AssetTypeV>()) {}
@@ -456,3 +453,7 @@ struct ScopedAssetLockW
 	const meAsset& Asset() const { return opaque.Asset(); }
 	explicit operator bool() const { return (bool)opaque; }
 };
+
+#ifndef ME_REFLECTING
+#include "generatedtypes/me_asset.generated.h"
+#endif

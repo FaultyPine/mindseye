@@ -26,10 +26,10 @@ struct DynArrayHeader
 };
 
 template <typename T>
-struct DynArray
+struct MEREFLECT(type, DescriptorFactory=meMakeDynArrayDescriptor) DynArray
 {
-	DynArrayHeader header = {};
-	T* data = nullptr;
+	MEREFLECT(exclude) DynArrayHeader header = {};
+	MEREFLECT(exclude) T* data = nullptr;
 
 	operator bool() const
 	{

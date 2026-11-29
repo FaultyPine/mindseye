@@ -496,30 +496,18 @@ static void DynArrayRemoveElement(void* containerPtr, const meTypeDescriptor* /*
     DynArrayPopAt(arr, (u32)key);
 }
 
-meTypeDescriptor TD_DYNARRAY = { .name = STRING_LIT("DynArray"), .flags = meTypeDescriptorFlag_ExternalPtr, .size = sizeof(DynArray<int>), .align = alignof(DynArray<int>),
+meTypeDescriptor meMakeDynArrayDescriptor(meTypeDescriptor descriptor)
+{
+    descriptor.flags = meTypeDescriptorFlag_ExternalPtr;
 #ifndef ME_CORE_ONLY
-    .serializerFn = DynArraySerializerToStringFn, .deserializerFn = DynArrayDeserializerFromStringFn,
-    .equalsFn = DynArrayEqualsFn,
-	.destroyFn = DynArrayDestroyFn,
-	.deepCopyFn = DynArrayDeepCopyFn,
+    descriptor.serializerFn = DynArraySerializerToStringFn;
+    descriptor.deserializerFn = DynArrayDeserializerFromStringFn;
+    descriptor.equalsFn = DynArrayEqualsFn;
+    descriptor.destroyFn = DynArrayDestroyFn;
+    descriptor.deepCopyFn = DynArrayDeepCopyFn;
 #endif
-    .iterateContentFn = DynArrayIterateContent,
-    .pushElementFn    = DynArrayPushElement,
-    .removeElementFn  = DynArrayRemoveElement,
-};
-
-ME_REGISTER_STATIC_TYPE_DESCRIPTOR(DynArray<int>, TD_DYNARRAY);
-
-using meMapIntInt = meMap<u32, u32>;
-// size of key/value types shouldn't change size of the map structure
-static_assert(sizeof(meMap<u32, u32>) == sizeof(meMap<u64, u64>));
-
-meTypeDescriptor TD_MEMAP = {
-    .name = STRING_LIT("meMap"),
-    .flags = meTypeDescriptorFlag_ExternalPtr,
-    .size = sizeof(meMapIntInt),
-    .align = alignof(meMapIntInt),
-};
-
-ME_REGISTER_STATIC_TYPE_DESCRIPTOR(meMapIntInt, TD_MEMAP);
-
+    descriptor.iterateContentFn = DynArrayIterateContent;
+    descriptor.pushElementFn = DynArrayPushElement;
+    descriptor.removeElementFn = DynArrayRemoveElement;
+    return descriptor;
+}

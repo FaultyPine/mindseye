@@ -12,6 +12,7 @@
 
 #include "me_compile_run_api.h"
 
+#include <cctype>
 #include <memory>
 #include <vector>
 #include <string>
@@ -85,39 +86,11 @@ Inspiration for this type of reflection system came from Bobby Anguelov's Esoter
 https://github.com/BobbyAnguelov/Esoterica/tree/main/Code/Applications/Reflector/TypeReflection
 */
 
-// NOTE(1/4/2026): ============== ON HANDLING TEMPLATED TYPES ===================== (how i've chosen to do it)
-// when parsing, we store the full templated name, but when using it
-// (I.E. outputting into generated headers, or using it for hashing)
-// we remove the templated portion.
-// We represent different instantiations of a templated type by a combo of the base type and a list of template params
-// Like this:
-// struct Something {
-//	DynArray<int> arrayField;
-// };
-// becomes (pseudocode)
-// TD_SOMETHING
-//{
-//	field->arrayField
-//	{
-//		.thisType = TD_DYNARRAY
-//		.templateTypes = something_arrayfield_templateargs
-//	}
-//}
-// typedescriptor something_arrayfield_templateargs = { TD_INT }
-// ============================================================
-
-// NOTE: the most common debugging that happens for this system
-// is "there's a field that isn't right"
-// for those, ctrl+f for "FOUND FIELD TO REFLECT", and do a field name check & breakpoint there
-
 StringView TypeNameSanitize(StringView name)
 {
     s32 templateArgsStart = FindInString(name, STRING_LIT("<"));
     if (templateArgsStart != -1)
     {
-        // get rid of the template part of the name
-        // since the way we handle templated types is to have the "base" type
-        // defined without templates, and then a sidecar list of templated types that goes with it (meTypeDescriptor::thisType and templatedTypes)
         name = name.OffsetView(0, templateArgsStart);
     }
     return name;
@@ -131,14 +104,13 @@ struct meReflectedType
 {
     DynArray<meReflectedType *> children = {};
     StringView name = {};
-    CXCursorKind kind = CXCursor_NoDeclFound;
     meReflectedType *innerType = nullptr; // for fields, this is their type
-    DynArray<meReflectedType *> templateTypes = {};
+    // we carry the parse cursor along so when we go to emit code, we can directly inspect the cursor for this type/field/template/whatever
+    CXCursor cursor = clang_getNullCursor();
     StringView editorName = {};
     StringView tooltip = {};
     u32 size = 0;
     s32 offsetBits = 0; // offset of this type from it's parent type, in bits
-    s32 value = 0;
     u32 align = 0;
     u32 version = 0;
     meTypeDescriptorFlags flags = 0;
@@ -149,9 +121,6 @@ struct meReflectedType
     StringView destroyFnName = {};
     StringView deepCopyFnName = {};
     StringView descriptorFactory = {};
-    // for template specializations where the typical "name" field here isn't sufficient to fully describe the type
-    // Empty for non-template or builtin types where name is sufficient.
-    StringView fullTemplateName = {};
 
     void Print() const;
     bool operator==(const meReflectedType &other) const
@@ -171,7 +140,6 @@ struct meReflectedType
     {
         *this = meReflectedType();
         children = DynArrayCreate<meReflectedType *>(allocator);
-        templateTypes = DynArrayCreate<meReflectedType *>(allocator);
     }
 };
 
@@ -182,26 +150,6 @@ struct meReflectedFile
     meMap<u32, meReflectedType> reflectedTypes = {};
 };
 
-// a function tagged as CompileRun
-struct meCompileRunDecl
-{
-    CXCursor cursor = clang_getNullCursor();
-    StringView functionName = {};
-    StringView functionSource = {};
-    String sourceFile = {};
-    u32 line = 0;
-};
-
-// any decl with MEREFLECT
-struct meAnnotatedDecl
-{
-    CXCursor cursor = clang_getNullCursor();
-    StringView op = {};
-    StringView macroContent = {};
-    String sourceFile = {};
-    u32 line = 0;
-};
-
 struct ClangParsingContext
 {
     Arena *allocator = nullptr;
@@ -209,8 +157,8 @@ struct ClangParsingContext
     String headerOutputFolder = {};
     // header id -> file reflection info
     meMap<u32, meReflectedFile> reflectedFiles = {};
-    DynArray<meCompileRunDecl> compileRunDecls = {};
-    DynArray<meAnnotatedDecl> annotatedDecls = {};
+    DynArray<CXCursor> compileRunDecls = {};
+    DynArray<CXCursor> annotatedDecls = {};
     DynArray<const char *> clangArgs = {};
     CXTranslationUnit *tu = nullptr;
     // When non-null, field insertion targets this cursor's reflected type instead of the
@@ -258,9 +206,9 @@ inline StringView GetCursorSpellingName(const CXCursor& cr, meAllocator *allocat
     return result;
 }
 
-bool IsStructural(CXCursorKind kind)
+bool IsClassOrStruct(CXCursorKind kind)
 {
-    return kind == CXCursor_StructDecl || kind == CXCursor_ClassDecl || kind == CXCursor_ClassTemplate;
+    return kind == CXCursor_StructDecl || kind == CXCursor_ClassDecl;
 }
 
 inline u32 GetLineNumberForCursor(const CXCursor &cr)
@@ -377,39 +325,23 @@ static std::unordered_map<CXTypeKind, meTypeDescriptor *> clangToMePrimitiveType
         {CXType_Double, &TD_DOUBLE},
 };
 
-// TD_MEASSET is a generated type and is not available in the reflector binary.
-// Only the .name field matters here: TransferRelevantReflectedTypeInfoToTypeDescriptor copies it,
-// and SanitizeAndCopyTypeDescriptorName then uppercases it to produce "TD_MEASSET" in emitted code.
-// TODO: we wouldn't need this if we had proper support for inheritance
-static meTypeDescriptor s_meAssetBuiltinStub = {.name = STRING_LIT("meAsset")};
-
 static std::unordered_map<StringView, meTypeDescriptor *> builtinStructs =
     {
         {STRING_LIT("String"), &TD_STRING},
         {STRING_LIT("StringView"), &TD_STRINGVIEW},
         {STRING_LIT("meSpan"), &TD_SPAN},
-        {STRING_LIT("DynArray"), &TD_DYNARRAY},
-        {STRING_LIT("meMap"), &TD_MEMAP},
         {STRING_LIT("glm::vec"), &TD_VEC3},
         {STRING_LIT("glm::qua"), &TD_QUAT},
-        // meTypedAsset<T> inherits from meAsset and has the same binary layout.
-        {STRING_LIT("meTypedAsset"), &s_meAssetBuiltinStub},
 };
 
-meTypeDescriptor *MapClangPrimitiveTypeToTypeDescriptor(
-    CXCursor cr)
+meTypeDescriptor *MapClangPrimitiveTypeToTypeDescriptor(CXType type)
 {
-    CXType type = clang_getCursorType(cr);
-    CXTypeKind kind = type.kind;
-    if (kind == CXType_Typedef)
-    {
-        kind = clang_getTypedefDeclUnderlyingType(cr).kind;
-    }
-    if (kind == CXType_Elaborated)
+    // getCanonicalType fully (recursively) unwraps any typedefs/aliases/etc until it hits the core type
+    if (type.kind == CXType_Typedef || type.kind == CXType_Elaborated)
     {
         type = clang_getCanonicalType(type);
-        kind = type.kind;
     }
+    CXTypeKind kind = type.kind;
     meTypeDescriptor *result = nullptr;
     if (kind == CXType_Record)
     {
@@ -423,25 +355,23 @@ meTypeDescriptor *MapClangPrimitiveTypeToTypeDescriptor(
         }
         clang_disposeString(typeSpelling);
     }
-    else if (kind == CXType_ConstantArray)
+    else if (kind == CXType_ConstantArray || kind == CXType_DependentSizedArray)
     {
         // for constant arrays, the "inner type" is the type of the array
         // and the size of the type is the actual byte size of the array.
         // if you want the number of elements in the array, take the total type size and divide by the inner type's size
-        CXType internalArrayType = clang_getArrayElementType(type);
-        if (clangToMePrimitiveType.count(internalArrayType.kind))
-        {
-            return clangToMePrimitiveType.at(internalArrayType.kind);
-        }
-        CXCursor internalArrayCursor = clang_getTypeDeclaration(internalArrayType);
-        meTypeDescriptor *internalArrayDescriptor = MapClangPrimitiveTypeToTypeDescriptor(internalArrayCursor);
-        return internalArrayDescriptor;
+        return MapClangPrimitiveTypeToTypeDescriptor(clang_getArrayElementType(type));
     }
     else if (clangToMePrimitiveType.count(kind))
     {
         result = clangToMePrimitiveType.at(kind);
     }
     return result;
+}
+
+meTypeDescriptor *MapClangPrimitiveTypeToTypeDescriptor(CXCursor cr)
+{
+    return MapClangPrimitiveTypeToTypeDescriptor(clang_getCursorType(cr));
 }
 
 meReflectedType TransferRelevantReflectedTypeInfoToTypeDescriptor(
@@ -451,7 +381,6 @@ meReflectedType TransferRelevantReflectedTypeInfoToTypeDescriptor(
     const meTypeDescriptor &other = *typeDesc;
     meReflectedType result;
     result.children = DynArrayCreate<meReflectedType *>(allocator);
-    result.templateTypes = DynArrayCreate<meReflectedType *>(allocator);
     result.name = other.name;
     result.editorName = other.editorName;
     result.tooltip = other.tooltip;
@@ -460,7 +389,6 @@ meReflectedType TransferRelevantReflectedTypeInfoToTypeDescriptor(
     result.offsetBits = other.offsetBits;
     result.align = other.align;
     result.flags = other.flags;
-    result.value = other.value;
     // result.innerType = other.thisType;
     return result;
 }
@@ -500,7 +428,6 @@ meReflectedType *GetReflectedType(
     if (!reflType.children)
     {
         reflType.children = DynArrayCreate<meReflectedType *>(allocator);
-        reflType.templateTypes = DynArrayCreate<meReflectedType *>(allocator);
     }
     ctx.reflectedFiles[headerID].fileName = headerPath;
     meTypeDescriptor *builtinTypeDesc = MapClangPrimitiveTypeToTypeDescriptor(cr);
@@ -543,6 +470,7 @@ bool DoesDeclarationHaveReflectionAnnotation(
     return foundReflectionAnnotation;
 }
 
+constexpr StringView EXCLUDE_ANNOTATION_STR = STRING_LIT("exclude");
 
 void ApplyReflectionMetadata(meReflectedType& reflType, StringView macroContent)
 {
@@ -605,7 +533,7 @@ void ApplyReflectionMetadata(meReflectedType& reflType, StringView macroContent)
         reflType.deepCopyFnName = deepCopyParam;
         reflType.descriptorFactory = GetStringParam(STRING_LIT("DescriptorFactory"), macroContent);
 
-        SET_BIT(reflType.flags, meTypeDescriptorFlag_Excluded, reflType.IsExcluded() || FindInString(macroContent, STRING_LIT("exclude")) >= 0);
+        SET_BIT(reflType.flags, meTypeDescriptorFlag_Excluded, reflType.IsExcluded() || FindInString(macroContent, EXCLUDE_ANNOTATION_STR) >= 0);
     }
 }
 // when we encounter a MEREFLECT macro, the entire content inside it is passed in here
@@ -619,233 +547,94 @@ void StoreReflectedTypeInfo(
     StringView macroContent)
 {
     meAllocator *allocator = ctx.allocator;
+    CXCursorKind kind = clang_getCursorKind(cr);
+    CXCursor owner = cr;
+    StringView name = GetCursorSpellingName(cr, allocator);
+    CXType type = clang_getCursorType(cr);
+    meReflectedType *reflected = nullptr;
 
-    CXCursorKind crKind = clang_getCursorKind(cr);
-    CXCursor parentCr = clang_getCursorLexicalParent(cr);
-    StringView cursorName = GetCursorDisplayName(cr, allocator);
-    CXType crType = clang_getCursorType(cr);
-    meReflectedType *parentReflType = GetReflectedType(parentCr, allocator, ctx);
-
-    bool excluded = false;
-    if (FindInString(macroContent, STRING_LIT("exclude")) > -1)
+    if (kind == CXCursor_FieldDecl)
     {
-        excluded = true;
-    }
-
-    // FOUND FIELD TO REFLECT
-
-    meReflectedType *reflTypePtr = nullptr;
-    // for fields, fill out the inner type, and add this type to the parent struct's children
-    if (crKind == CXCursor_FieldDecl)
-    {
-        CXCursor fieldTypeCr = clang_getTypeDeclaration(crType);
-        bool isBuiltin = IsBuiltinType(fieldTypeCr) || fieldTypeCr.kind == CXCursor_NoDeclFound;
-        bool isReflectedType = !isBuiltin && DoesDeclarationHaveReflectionAnnotation(fieldTypeCr, ctx);
-        // Unannotated template specializations use the field's byte layout directly.
-        bool isOpaqueSpecialization = !isBuiltin && !isReflectedType &&
-            !clang_Cursor_isNull(clang_getSpecializedCursorTemplate(fieldTypeCr));
-        if (isBuiltin)
+        owner = clang_Cursor_isNull(ctx.childrenTargetOverride) ? clang_getCursorLexicalParent(cr) : ctx.childrenTargetOverride;
+        meReflectedType *ownerType = GetReflectedType(owner, allocator, ctx);
+        if (!ownerType)
         {
-            // primitive type. I.E. u32
-            fieldTypeCr = cr;
+            return;
         }
-        else if (!isOpaqueSpecialization)
+        // skip fields already present
+        for (DynArray_Foreach(ownerType->children, i))
         {
-            // non-builtin/primitive and unknown. Likely an external type we won't include in the final generated output
-            StoreReflectedTypeInfo(fieldTypeCr, ctx, {});
-        }
-        meReflectedType *fieldInnerTypeRefl = isOpaqueSpecialization ? nullptr : GetReflectedType(fieldTypeCr, allocator, ctx);
-        if (fieldInnerTypeRefl)
-        {
-            SET_BIT(fieldInnerTypeRefl->flags, meTypeDescriptorFlag_Excluded, fieldInnerTypeRefl->IsExcluded() || excluded);
-        }
-
-        meReflectedType &fieldMemberRefl = *MENEW(ctx.allocator, meReflectedType, ctx.allocator); // this will contain the field's type info
-        // if it's a const array, mark the field as such. It's inner type will indicate what it's an array of, and it's size / sizeof(inner type) indicates the num elements in the array
-        if (clang_getCursorType(fieldTypeCr).kind == CXType_ConstantArray)
-        {
-            SET_BIT(fieldMemberRefl.flags, meTypeDescriptorFlag_ConstantArray, true);
-        }
-
-        meReflectedType* childrenTarget = (!clang_Cursor_isNull(ctx.childrenTargetOverride))
-            ? GetReflectedType(ctx.childrenTargetOverride, allocator, ctx)
-            : parentReflType;
-        if (childrenTarget)
-        {
-            for (DynArray_Foreach(childrenTarget->children, childIdx))
+            if (ownerType->children[i]->name == name)
             {
-                if (childrenTarget->children[childIdx]->name == cursorName)
-                {
-                    return;
-                }
+                return;
             }
-            DynArrayPush(childrenTarget->children, &fieldMemberRefl);
         }
 
-        fieldMemberRefl.innerType = fieldInnerTypeRefl;
-        reflTypePtr = &fieldMemberRefl;
-        if (isBuiltin || isReflectedType)
+        if (clang_Cursor_isBitField(cr))
         {
-            // for non-primitive builtin types (I.E. String) we should include those
-            SET_BIT(reflTypePtr->flags, meTypeDescriptorFlag_IncludeInGeneratedHeader, true);
+            LOG_ERROR(Reflector, "Bitfields are not supported in reflected types. {}::{}",
+                LogSV(ownerType->name), LogSV(name));
+            outputFailed = true;
+            return;
         }
 
-        // keep an optional list of template types inside each type.
-        // I.E. map<int, char> would have TD_INT and TD_CHAR entries in the templated types list
-        CXType templateArgSourceType = crType;
-        if (crType.kind == CXType_ConstantArray)
+        reflected = MENEW(allocator, meReflectedType, allocator);
+        DynArrayPush(ownerType->children, reflected);
+        if (type.kind == CXType_ConstantArray || type.kind == CXType_DependentSizedArray)
         {
-            templateArgSourceType = clang_getArrayElementType(crType);
-        }
-        int numTemplateArgs = isOpaqueSpecialization ? -1 : clang_Type_getNumTemplateArguments(templateArgSourceType);
-        if (numTemplateArgs != -1)
-        {
-            // The type is a template specialization  myType<something>
-            for (s32 i = 0; i < numTemplateArgs; i++)
-            {
-                CXType templateType = clang_Type_getTemplateArgumentAsType(templateArgSourceType, i);
-                if (templateType.kind == CXType_Invalid)
-                {
-                    // Non-type template arg (ex: an enum value like MAMesh in meTypedAsset<MAMesh>).
-                    // clang_Type_getTemplateArgumentAsType can't handle these, but we can extract integral values directly
-                    CXCursor specialCr = clang_getTypeDeclaration(templateArgSourceType);
-                    int numCursorArgs = clang_Cursor_getNumTemplateArguments(specialCr);
-                    bool handledAsIntegral = false;
-                    if (i < (u32)numCursorArgs &&
-                        clang_Cursor_getTemplateArgumentKind(specialCr, i) == CXTemplateArgumentKind_Integral)
-                    {
-                        long long integralValue = clang_Cursor_getTemplateArgumentValue(specialCr, i);
-                        meReflectedType &integralArgRefl = *MENEW(allocator, meReflectedType, allocator);
-                        integralArgRefl.value = (s32)integralValue;
-                        SET_BIT(integralArgRefl.flags, meTypeDescriptorFlag_IntegralStub, true);
-                        DynArrayPush(reflTypePtr->templateTypes, &integralArgRefl);
-                        handledAsIntegral = true;
-                    }
-                    if (!handledAsIntegral && reflTypePtr->innerType == nullptr)
-                    {
-                        LOG_WARN(Reflector, "incomplete template arg for {}", LogSV(reflTypePtr->name));
-                    }
-                    continue;
-                }
-                CXCursor templateTypeCr = clang_getTypeDeclaration(templateType);
-                meReflectedType *templateInnerType = GetReflectedType(templateTypeCr, allocator, ctx);
-                if (templateInnerType)
-                {
-                    // If this template arg is itself a template specialization create a fresh meReflectedType so we can
-                    // attach the nested template args without changing the cached reflected type.
-                    int numNestedTemplateArgs = clang_Type_getNumTemplateArguments(templateType);
-                    if (numNestedTemplateArgs > 0)
-                    {
-                        meReflectedType &nestedRefl = *MENEW(allocator, meReflectedType, allocator);
-                        nestedRefl.name = templateInnerType->name;
-                        nestedRefl.size  = (u32)clang_Type_getSizeOf(templateType);
-                        nestedRefl.align = (u32)clang_Type_getAlignOf(templateType);
-                        nestedRefl.flags = templateInnerType->flags;
-                        nestedRefl.children = DynArrayCreate<meReflectedType *>(allocator);
-                        nestedRefl.templateTypes = DynArrayCreate<meReflectedType *>(allocator);
-                        CXString fullSpelling = clang_getTypeSpelling(templateType);
-                        const char* fullSpellingStr = clang_getCString(fullSpelling);
-                        String fullSpellingCopy = {};
-                        fullSpellingCopy.CopyOfCStr(fullSpellingStr, allocator);
-                        nestedRefl.fullTemplateName = fullSpellingCopy;
-                        clang_disposeString(fullSpelling);
-
-                        CXCursor nestedSpecialCr = templateTypeCr; // same cursor
-                        int numCursorNested = clang_Cursor_getNumTemplateArguments(nestedSpecialCr);
-
-                        for (s32 j = 0; j < numNestedTemplateArgs; j++)
-                        {
-                            CXType nestedTemplateType = clang_Type_getTemplateArgumentAsType(templateType, j);
-                            if (nestedTemplateType.kind == CXType_Invalid)
-                            {
-                                // Non-type (integral/enum) arg
-                                if (j < numCursorNested &&
-                                    clang_Cursor_getTemplateArgumentKind(nestedSpecialCr, j) == CXTemplateArgumentKind_Integral)
-                                {
-                                    long long integralValue = clang_Cursor_getTemplateArgumentValue(nestedSpecialCr, j);
-                                    meReflectedType &integralArgRefl = *MENEW(allocator, meReflectedType, allocator);
-                                    integralArgRefl.value = (s32)integralValue;
-                                    SET_BIT(integralArgRefl.flags, meTypeDescriptorFlag_IntegralStub, true);
-                                    DynArrayPush(nestedRefl.templateTypes, &integralArgRefl);
-                                }
-                            }
-                            else
-                            {
-                                CXCursor nestedArgCr = clang_getTypeDeclaration(nestedTemplateType);
-                                meReflectedType *nestedArgType = GetReflectedType(nestedArgCr, allocator, ctx);
-                                if (nestedArgType)
-                                {
-                                    DynArrayPush(nestedRefl.templateTypes, nestedArgType);
-                                }
-                            }
-                        }
-                        DynArrayPush(reflTypePtr->templateTypes, &nestedRefl);
-                    }
-                    else
-                    {
-                        DynArrayPush(reflTypePtr->templateTypes, templateInnerType);
-                    }
-                }
-            }
-            if (numTemplateArgs > 1 && reflTypePtr->innerType == nullptr)
-            {
-                LOG_ERROR(Reflector, "Haven't yet implemented multi-template arg reflection | {}", LogSV(reflTypePtr->name));
-                UNIMPLEMENTED();
-            }
+            SET_BIT(reflected->flags, meTypeDescriptorFlag_ConstantArray, true);
         }
     }
     else
     {
-        reflTypePtr = GetReflectedType(cr, allocator, ctx);
-        SET_BIT(reflTypePtr->flags, meTypeDescriptorFlag_IncludeInGeneratedHeader, true);
+        reflected = GetReflectedType(cr, allocator, ctx);
+        if (!reflected || !clang_Cursor_isNull(reflected->cursor))
+        {
+            return;
+        }
+        SET_BIT(reflected->flags, meTypeDescriptorFlag_IncludeInGeneratedHeader, true);
     }
-    ME_ASSERT(reflTypePtr);
-    meReflectedType &reflType = *reflTypePtr;
 
-    if (reflType.kind != CXCursor_NoDeclFound) // already parsed this type
+    reflected->cursor = cr;
+    reflected->name = name;
+    ApplyReflectionMetadata(*reflected, macroContent);
+    // Template layout is computed by the code-gen-ed sizeof, alignof and offsetof
+    // trying to query them here would result in invalid stuff since the template isn't instantiated
+    if (owner.kind == CXCursor_ClassTemplate)
     {
         return;
     }
-    CXType parentType = clang_getCursorType(parentCr);
 
-    s64 typeSize = clang_Type_getSizeOf(crType);
-
-    // This can happen if a type depends on templates or other types that haven't been fully resolved
-    if ((crKind == CXCursor_StructDecl || crKind == CXCursor_ClassDecl) &&
-        typeSize <= 1)
+    reflected->size = clang_Type_getSizeOf(type);
+    reflected->align = clang_Type_getAlignOf(type);
+    if (kind == CXCursor_FieldDecl)
     {
-        String headerPath = GetHeaderPathForCursor(cr, allocator);
-        u32 lineNum = GetLineNumberForCursor(cr);
-        LOG_WARN(Reflector, "Encountered incomplete type '{}' (size={}, line {}) in '{}'. This may indicate missing includes, unresolved template dependencies, or forward declarations. Check that all required headers are included and templates are properly instantiated.",
-                 LogSV(cursorName), typeSize, lineNum, LogSV(headerPath));
-        // Don't assert - just return early since we can't properly reflect an incomplete type
-        // return;
+        reflected->offsetBits = clang_Cursor_getOffsetOfField(cr);
+        if (reflected->IsExcluded())
+        {
+            return;
+        }
+        CXCursor declaration = clang_getTypeDeclaration(type);
+        bool builtin = IsBuiltinType(declaration) || declaration.kind == CXCursor_NoDeclFound;
+        if (builtin)
+        {
+            reflected->innerType = GetReflectedType(cr, allocator, ctx);
+        }
+        else if (clang_Cursor_isNull(clang_getSpecializedCursorTemplate(declaration)))
+        {
+            StoreReflectedTypeInfo(declaration, ctx, {});
+            reflected->innerType = GetReflectedType(declaration, allocator, ctx);
+        }
+        if (builtin || DoesDeclarationHaveReflectionAnnotation(declaration, ctx))
+        {
+            SET_BIT(reflected->flags, meTypeDescriptorFlag_IncludeInGeneratedHeader, true);
+        }
     }
-
-    s32 typeSizeBits = clang_getFieldDeclBitWidth(cr);
-    if (typeSizeBits != -1)
+    else if (IsClassOrStruct(kind) && reflected->size <= 1)
     {
-        StringView bitfieldTypeName = GetCursorDisplayName(parentCr, allocator);
-        LOG_ERROR(Reflector, "Bitfields are not supported in reflected types. {}::{}", LogSV(bitfieldTypeName), LogSV(cursorName));
-        return;
+        LOG_WARN(Reflector, "Encountered incomplete type '{}' (size={}, line {}) in '{}'.",
+            LogSV(name), reflected->size, GetLineNumberForCursor(cr), LogSV(GetHeaderPathForCursor(cr, allocator)));
     }
-    s64 typeAlign = clang_Type_getAlignOf(crType);
-    const char *fieldName = CStringFromString(cursorName, allocator);
-    s64 offset = clang_Type_getOffsetOf(parentType, fieldName);
-    if (offset < 0)
-    {
-        // invalid offset, happens when reflecting on a struct type, since the struct decl itself has no offset
-        // so, this is only valid when we're reflecting on a *field inside* a struct, which only happens
-        // when we add additional reflection markup on a field, like a tooltip, description, exclusion, etc
-        // not a fatal error, just documenting this quirk
-    }
-    reflType.name = TypeNameSanitize(cursorName);
-    reflType.size = typeSize;
-    reflType.offsetBits = offset;
-    reflType.align = typeAlign;
-    reflType.kind = crKind;
-
-    ApplyReflectionMetadata(reflType, macroContent);
 }
 
 StringView ParseReflectionMacroContent(CXCursor cr, CXTranslationUnit &tu)
@@ -896,33 +685,17 @@ StringView ParseReflectionMacroOp(StringView macroContent)
     return macroContent.OffsetView(start, end - start);
 }
 
-void StoreAnnotatedDecl(CXCursor declCursor, ClangParsingContext& ctx, StringView macroContent)
+StringView ExtractSourceRange(CXSourceRange range, CXTranslationUnit tu)
 {
-    meAnnotatedDecl decl = {};
-    decl.cursor = declCursor;
-    decl.op = ParseReflectionMacroOp(macroContent);
-    decl.macroContent = macroContent;
-    decl.sourceFile = GetHeaderPathForCursor(declCursor, ctx.allocator);
-    decl.line = GetLineNumberForCursor(declCursor);
-    DynArrayPush(ctx.annotatedDecls, decl);
-}
-
-StringView ExtractCursorSource(CXCursor cr, CXTranslationUnit& tu)
-{
-    CXSourceRange range = clang_getCursorExtent(cr);
     CXSourceLocation start = clang_getRangeStart(range);
     CXSourceLocation end = clang_getRangeEnd(range);
 
     CXFile startFile;
     CXFile endFile;
-    unsigned startLine;
-    unsigned startCol;
     unsigned startOffset;
-    unsigned endLine;
-    unsigned endCol;
     unsigned endOffset;
-    clang_getExpansionLocation(start, &startFile, &startLine, &startCol, &startOffset);
-    clang_getExpansionLocation(end, &endFile, &endLine, &endCol, &endOffset);
+    clang_getExpansionLocation(start, &startFile, nullptr, nullptr, &startOffset);
+    clang_getExpansionLocation(end, &endFile, nullptr, nullptr, &endOffset);
     if (startFile != endFile || endOffset <= startOffset)
     {
         return {};
@@ -936,31 +709,6 @@ StringView ExtractCursorSource(CXCursor cr, CXTranslationUnit& tu)
     }
 
     return StringView(filecontentCStr + startOffset, endOffset - startOffset);
-}
-
-bool StoreCompileRunDecl(CXCursor functionCursor, ClangParsingContext& ctx)
-{
-    CXCursorKind kind = clang_getCursorKind(functionCursor);
-    if (kind != CXCursor_FunctionDecl)
-    {
-        LOG_ERROR(Reflector, "MEREFLECT(CompileRun) is only supported on free functions for now");
-        return false;
-    }
-
-    meCompileRunDecl decl = {};
-    decl.cursor = functionCursor;
-    decl.functionName = GetCursorSpellingName(functionCursor, ctx.allocator);
-    decl.functionSource = ExtractCursorSource(functionCursor, *ctx.tu);
-    decl.sourceFile = GetHeaderPathForCursor(functionCursor, ctx.allocator);
-    decl.line = GetLineNumberForCursor(functionCursor);
-    if (!decl.functionSource)
-    {
-        LOG_ERROR(Reflector, "Failed to extract source for compile-run function {}", LogSV(decl.functionName));
-        return false;
-    }
-
-    DynArrayPush(ctx.compileRunDecls, decl);
-    return true;
 }
 
 bool LogLLVMError(llvm::Error err, const char *context)
@@ -988,21 +736,37 @@ void OnFindInterestingDecl(CXCursor cr, CXCursor parent, CXClientData clientData
     if (cursorName == STRING_LIT(ME_REFLECT_ATTR_STR))
     {
         // Clang can attach an inherited annotation to a forward declaration.
-        if (IsStructural(clang_getCursorKind(parent)) && !clang_isCursorDefinition(parent))
+        if ((IsClassOrStruct(parent.kind) || parent.kind == CXCursor_ClassTemplate) && !clang_isCursorDefinition(parent))
             return;
         StringView macroContents = ParseReflectionMacroContent(parent, *ctx.tu);
-        StoreAnnotatedDecl(parent, ctx, macroContents);
+        DynArrayPush(ctx.annotatedDecls, parent);
         if (ParseReflectionMacroOp(macroContents) == STRING_LIT("CompileRun"))
         {
-            StoreCompileRunDecl(parent, ctx);
+            if (parent.kind != CXCursor_FunctionDecl)
+            {
+                LOG_ERROR(Reflector, "MEREFLECT(CompileRun) is only supported on free functions for now");
+                return;
+            }
+            DynArrayPush(ctx.compileRunDecls, parent);
+            return;
+        }
+
+        CXCursorKind parentKind = clang_getCursorKind(parent);
+        if (!clang_Cursor_isNull(clang_getSpecializedCursorTemplate(parent)))
+        {
             return;
         }
 
         StoreReflectedTypeInfo(parent, ctx, macroContents);
-
-        // since this is called for a structure decl, OR on a fielddecl...
-        CXCursorKind parentKind = clang_getCursorKind(parent);
-        if (parentKind == CXCursor_StructDecl || parentKind == CXCursor_ClassDecl)
+        if (parentKind == CXCursor_ClassTemplate)
+        {
+            clang_visitChildren(parent, +[](CXCursor child, CXCursor, CXClientData data)
+            {
+                VisitStructureFields(child, data);
+                return CXChildVisit_Continue;
+            }, clientData);
+        }
+        else if (IsClassOrStruct(parentKind))
         {
             // Inject base class fields FIRST so they precede direct fields in the children list
             clang_visitChildren(parent, +[](CXCursor cr, CXCursor parent, CXClientData clientData) -> CXChildVisitResult {
@@ -1035,38 +799,15 @@ void OnFindInterestingDecl(CXCursor cr, CXCursor parent, CXClientData clientData
 
 CXVisitorResult VisitStructureFields(CXCursor cr, CXClientData clientData)
 {
-    // ClangParsingContext& ctx = *(ClangParsingContext*)clientData;
-    CXCursorKind kind = clang_getCursorKind(cr);
-    CXCursor parent = clang_getCursorLexicalParent(cr);
-
-    switch (kind)
+    if (clang_getCursorKind(cr) == CXCursor_FieldDecl)
     {
-    case CXCursor_FieldDecl:
-    {
-        u32 result = clang_visitChildren(cr, +[](CXCursor cr, CXCursor parent, CXClientData clientData)
-                                             {
-				CXCursorKind kind = clang_getCursorKind(cr);
-				switch (kind)
-				{
-					case CXCursor_AnnotateAttr:
-					{
-						OnFindInterestingDecl(cr, parent, clientData);
-						return CXChildVisit_Break; // indicates to our code just below (result == 0) that we found an attribute, and already parsed this decl
-					}
-					break;
-					default: break;
-				}
-				return CXChildVisit_Continue; },
-                                         clientData);
-        if (result == 0)
+        auto& ctx = *static_cast<ClangParsingContext *>(clientData);
+        StringView macroContent = {};
+        if (DoesDeclarationHaveReflectionAnnotation(cr, ctx))
         {
-            // this means we didn't find an annotation on the field, and have yet to parse it
-            OnFindInterestingDecl(cr, parent, clientData);
+            macroContent = ParseReflectionMacroContent(cr, *ctx.tu);
         }
-    }
-    break;
-    default:
-        break;
+        StoreReflectedTypeInfo(cr, ctx, macroContent);
     }
 
     return CXVisit_Continue;
@@ -1191,7 +932,7 @@ int main(int argc, char *argv[])
         return 1;
     }
     StringView compileCmdsDatabaseFilePath = StringFromCString(argv[1]);
-    LOG_INFO(Reflector, "[Mindseye Reflector] Reflecting {}", LogSV(compileCmdsDatabaseFilePath));
+    //LOG_INFO(Reflector, "[Mindseye Reflector] Reflecting {}", LogSV(compileCmdsDatabaseFilePath));
     const char *projectRootDir = argv[2];
     const char *headerOutputFolder = argv[3];
 
@@ -1263,8 +1004,8 @@ int main(int argc, char *argv[])
     ClangParsingContext &ctx = ClangParsingContext::GetSingleInstance();
     ctx.tu = &tu;
     ctx.allocator = &reflectorArena;
-    ctx.compileRunDecls = DynArrayCreate<meCompileRunDecl>(&reflectorArena);
-    ctx.annotatedDecls = DynArrayCreate<meAnnotatedDecl>(&reflectorArena);
+    ctx.compileRunDecls = DynArrayCreate<CXCursor>(&reflectorArena);
+    ctx.annotatedDecls = DynArrayCreate<CXCursor>(&reflectorArena);
     ctx.clangArgs = clangArgs;
     ctx.projectRootDir = absProjectRootPath;
     ctx.headerOutputFolder.CopyOfCStr(headerOutputFolder, &reflectorArena);
@@ -1337,7 +1078,7 @@ int main(int argc, char *argv[])
 bool ProcessReflectedFile(
     const meReflectedFile &fileRefl,
     const char *headerOutputFolder,
-    meAllocator *allocator);
+    ClangParsingContext& ctx);
 
 // given the ClangParsingContext that is filled with all the relevant data, generate headers
 void GeneratedReflectionHeaders(
@@ -1348,7 +1089,9 @@ void GeneratedReflectionHeaders(
 
     u32 numProcessedFiles = 0;
     for (const auto &[headerID, fileReflection] : ctx.reflectedFiles)
-        numProcessedFiles += ProcessReflectedFile(fileReflection, headerOutputFolder, ctx.allocator) ? 1 : 0;
+    {
+        numProcessedFiles += ProcessReflectedFile(fileReflection, headerOutputFolder, ctx) ? 1 : 0;
+    }
     LOG_INFO(Reflector, "[Mindseye Reflector] processed {} reflected files, changed {} outputs", numProcessedFiles, changedOutputs);
 }
 
@@ -1362,216 +1105,396 @@ String SanitizeAndCopyTypeDescriptorName(
     return underlyingTD;
 }
 
-void EmitField(StringBuilder& out, const meReflectedType& field, meAllocator* allocator, StringBuilder& templateTypesContent)
+// returns the 
+// "template <typename T, int N, typename AnotherType>"
+// string that goes before any reflected types that have template params
+// i.e.
+// template <typename Key, typename Value, typename Hasher = StandardHasher>
+// struct meMap {..... uses <Key, Value, Hasher>... };
+// becomes
+// template <typename Key, typename Value, typename Hasher = StandardHasher>
+// meTypeDescriptor TD_MEMAP = {.... .something = something<Key, Value, Hasher>, ... };
+// so the type descriptor itself can also be a template
+// 'arguments' param: contains the argument names in the template header
+// so like "<Key, Value, Hasher>"  used for something like TD_MEMAP<Key, Value, Hasher>
+StringView GetTemplateHead(const meReflectedType& type, ClangParsingContext& ctx, StringBuilder& arguments)
 {
-    if (field.IsExcluded())
+    DynArray<CXCursor> parameters = DynArrayCreate<CXCursor>(ctx.allocator);
+    clang_visitChildren(type.cursor, +[](CXCursor child, CXCursor, CXClientData data)
     {
-        // excluded fields are still "there", but they have no underlying type
-        // think of it like "padding" bytes so the other field offsets make sense
-        out.AppendFormat(
-            "\t{ .name = STRING_LIT(\"%.*s\"), .flags = NTH_BIT(meTypeDescriptorFlag_Excluded), .size = %i, .align = %i, .offsetBits = %i },\n",
-            STRING_VAARGS(field.name), field.size, field.align, field.offsetBits);
-        return;
+        if (child.kind == CXCursor_TemplateTypeParameter || child.kind == CXCursor_NonTypeTemplateParameter ||
+            child.kind == CXCursor_TemplateTemplateParameter)
+        {
+            DynArrayPush(*static_cast<DynArray<CXCursor>*>(data), child);
+        }
+        return CXChildVisit_Continue;
+    }, &parameters);
+
+    CXTranslationUnit tu = *ctx.tu;
+    CXSourceLocation begin = clang_getRangeStart(clang_getCursorExtent(type.cursor));
+    CXToken* tokens = nullptr;
+    unsigned count = 0;
+    clang_tokenize(tu, clang_getRange(begin, clang_getCursorLocation(type.cursor)), &tokens, &count);
+
+    StringView head = {};
+    size_t parameter = 0;
+    bool afterEllipsis = false;
+    CXSourceLocation previousEnd = begin;
+    arguments.Append(STRING_LIT("<"));
+    for (unsigned i = 0; i < count; ++i)
+    {
+        CXSourceRange range = clang_getTokenExtent(tu, tokens[i]);
+        CXSourceLocation location = clang_getTokenLocation(tu, tokens[i]);
+        StringView token = ExtractSourceRange(range, tu);
+        if (parameter < DynArrayGetSize(parameters) && clang_equalLocations(location, clang_getCursorLocation(parameters[parameter])))
+        {
+            StringView name = GetCursorSpellingName(parameters[parameter], ctx.allocator);
+            if (!name)
+            {
+                break;
+            }
+            if (parameter > 0)
+            {
+                arguments.Append(STRING_LIT(", "));
+            }
+            arguments.Append(name);
+            if (afterEllipsis)
+            {
+                arguments.Append(STRING_LIT("..."));
+            }
+            ++parameter;
+        }
+        // we parse the cursor until we find one of these tokens, which gives us the entire template head string
+        else if (parameter == DynArrayGetSize(parameters) &&
+            (token == STRING_LIT("struct") || token == STRING_LIT("class") || token == STRING_LIT("union")) &&
+            clang_equalCursors(clang_getCursor(tu, location), type.cursor))
+        {
+            head = ExtractSourceRange(clang_getRange(begin, previousEnd), tu);
+            break;
+        }
+        if (clang_getTokenKind(tokens[i]) != CXToken_Comment)
+        {
+            afterEllipsis = token == STRING_LIT("...");
+        }
+        previousEnd = clang_getRangeEnd(range);
+    }
+    clang_disposeTokens(tu, tokens, count);
+    arguments.Append(STRING_LIT(">"));
+    if (!head)
+    {
+        LOG_ERROR(Reflector, "Could not read named template parameters for {}", LogSV(type.name));
+        outputFailed = true;
+    }
+    return head;
+}
+
+StringView GetTypeSpelling(CXType type, meAllocator* allocator)
+{
+    CXString spelling = clang_getTypeSpelling(type);
+    StringView name = StringFormatNew(allocator, "%s", clang_getCString(spelling));
+    clang_disposeString(spelling);
+    return name;
+}
+
+// figures out what .thisType should point to
+// I.E. meSerializedHeader.dependencies which is a DynArray<MAID>  so this returns "TD_DYNARRAY<MAID>"
+StringView DescriptorName(CXType type, ClangParsingContext& ctx, CXType& argumentSource)
+{
+    CXCursor declaration = clang_getTypeDeclaration(type);
+    CXType canonical = clang_getCanonicalType(type);
+    CXCursor record = clang_getTypeDeclaration(canonical);
+    CXCursor primary = record.kind == CXCursor_ClassTemplate ? record : clang_getSpecializedCursorTemplate(record);
+    StringView name;
+    StringView arguments = STRING_LIT("");
+    if (primary.kind == CXCursor_ClassTemplate && DoesDeclarationHaveReflectionAnnotation(primary, ctx))
+    {
+        StringView annotation = ParseReflectionMacroContent(primary, *ctx.tu);
+        if (FindInString(annotation, EXCLUDE_ANNOTATION_STR) >= 0)
+        {
+            return {};
+        }
+        name = GetCursorSpellingName(primary, ctx.allocator);
+        // A type alias may hide or reorder the underlying template arguments.
+        // Keep source parameter names such as T in a dependent specialization.
+        CXType specialization = record.kind == CXCursor_ClassTemplate ? type : canonical;
+        StringView spelling = GetTypeSpelling(specialization, ctx.allocator);
+        s32 start = FindInString(spelling, STRING_LIT("<"));
+        if (start < 0)
+        {
+            return {};
+        }
+        arguments = spelling.OffsetView(start);
+        type = specialization;
+    }
+    else if (auto* builtin = MapClangPrimitiveTypeToTypeDescriptor(type))
+    {
+        name = builtin->name;
+    }
+    else if (DoesDeclarationHaveReflectionAnnotation(declaration, ctx))
+    {
+        name = GetCursorSpellingName(declaration, ctx.allocator);
+    }
+    else
+    {
+        return {};
     }
 
-    out.Append(STRING_LIT("\t{ "));
-    out.AppendFormat(".name = STRING_LIT(\"%.*s\"), ", STRING_VAARGS(field.name));
-    if (field.editorName)
-        out.AppendFormat(".editorName = STRING_LIT(\"%.*s\"), ", STRING_VAARGS(field.editorName));
-    if (field.tooltip)
-        out.AppendFormat(".tooltip = STRING_LIT(\"%.*s\"), ", STRING_VAARGS(field.tooltip));
-    if (field.flags & meTypeDescriptorFlagsSerializedBitmask)
+    if (clang_Type_getNumTemplateArguments(type) > 0)
     {
-        out.Append(STRING_LIT(".flags = ("));
-        u32 num = 0;
-        for (u32 i = 0; i < meTypeDescriptorFlag_NonSerializedFlagsMarker; i++)
-        {
-            if (TEST_BIT(field.flags, i))
-            {
-                if (num++ != 0)
-                {
-                    out.Append(STRING_LIT(" | "));
-                }
-                StringView flagStr = meTypeDescriptorFlagToString(i);
-                out.AppendFormat("NTH_BIT(" STRING_FMT ")", STRING_VAARGS(flagStr));
-            }
-        }
-        out.Append(STRING_LIT("), "));
+        argumentSource = type;
     }
-    out.AppendFormat(".version = %i, ", field.version);
-    out.AppendFormat(".size = %i, ", field.size != 0 ? field.size : (field.innerType ? field.innerType->size : 0));
-    out.AppendFormat(".align = %i, ", field.align != 0 ? field.align : (field.innerType ? field.innerType->align : 0));
-    out.AppendFormat(".offsetBits = %i, ", field.offsetBits);
-    if (field.innerType && field.innerType->name && TEST_BIT(field.flags, meTypeDescriptorFlag_IncludeInGeneratedHeader))
+    String symbol = SanitizeAndCopyTypeDescriptorName(name, ctx.allocator);
+    return StringFormatNew(ctx.allocator, "TD_" STRING_FMT STRING_FMT, STRING_VAARGS(symbol), STRING_VAARGS(arguments));
+}
+
+// build the template type descriptors
+StringView EmitTemplateArguments(StringBuilder& out, CXType type, StringView fieldName, ClangParsingContext& ctx)
+{
+    if (type.kind == CXType_Invalid)
     {
-        String underlyingTD = SanitizeAndCopyTypeDescriptorName(field.innerType->name, allocator);
-        out.AppendFormat(".thisType = &TD_%.*s, ", STRING_VAARGS(underlyingTD));
-        if (DynArrayGetSize(field.templateTypes))
+        return {};
+    }
+    int count = clang_Type_getNumTemplateArguments(type);
+    CXCursor declaration = clang_getTypeDeclaration(type);
+    int cursorCount = clang_Cursor_getNumTemplateArguments(declaration);
+    StringBuilder entries(ctx.allocator);
+    for (int i = 0; i < count; ++i)
+    {
+        CXType argument = clang_Type_getTemplateArgumentAsType(type, i);
+        StringView name = StringFormatNew(ctx.allocator, STRING_FMT "_%i", STRING_VAARGS(fieldName), i);
+        if (argument.kind == CXType_Invalid)
         {
-            StringView templateArgsListVarName = StringFormatNew(allocator, "g_templateArgs_" STRING_FMT, STRING_VAARGS(field.name));
-            for (DynArray_Foreach(field.templateTypes, templateArgIdx))
+            if (i < cursorCount && clang_Cursor_getTemplateArgumentKind(declaration, i) == CXTemplateArgumentKind_Integral)
             {
-                meReflectedType *templateArgType = field.templateTypes[templateArgIdx];
-                if (TEST_BIT(templateArgType->flags, meTypeDescriptorFlag_IntegralStub))
+                s32 value = (s32)clang_Cursor_getTemplateArgumentValue(declaration, i);
+                out.AppendFormat("static meTypeDescriptor g_intarg_" STRING_FMT " = { .value = %i };\n",
+                    STRING_VAARGS(name), value);
+                entries.AppendFormat("\t&g_intarg_" STRING_FMT ",\n", STRING_VAARGS(name));
+            }
+            continue;
+        }
+
+        CXType argumentSource = {};
+        StringView descriptor = DescriptorName(argument, ctx, argumentSource);
+        if (!descriptor)
+        {
+            continue;
+        }
+
+        StringView nested = EmitTemplateArguments(out, argumentSource, name, ctx);
+        if (!nested)
+        {
+            entries.AppendFormat("\t&" STRING_FMT ",\n", STRING_VAARGS(descriptor));
+            continue;
+        }
+
+        StringView cppType = GetTypeSpelling(argument, ctx.allocator);
+        auto* builtin = MapClangPrimitiveTypeToTypeDescriptor(argument);
+        StringView typeName = builtin ? StringView(builtin->name) : TypeNameSanitize(cppType);
+        out.AppendFormat(
+            "static meTypeDescriptor g_typearg_" STRING_FMT " =\n"
+            "{\n"
+            "    .name = STRING_LIT(\"" STRING_FMT "\"),\n"
+            "    .size = sizeof(" STRING_FMT "),\n"
+            "    .align = alignof(" STRING_FMT "),\n"
+            "    .thisType = &" STRING_FMT ",\n"
+            "    .templatedTypes = meSpanTyped<meTypeDescriptor*>(" STRING_FMT "),\n"
+            "    .setToDefaultsFn = &meTypeDescriptorSetToDefaults<" STRING_FMT ">,\n"
+            "    .destroyFn = &meTypeDescriptorGeneratedDestroy<" STRING_FMT ">,\n"
+            "    .deepCopyFn = &meTypeDescriptorGeneratedDeepCopy<" STRING_FMT ">,\n"
+            "};\n",
+            STRING_VAARGS(name), STRING_VAARGS(typeName), STRING_VAARGS(cppType), STRING_VAARGS(cppType),
+            STRING_VAARGS(descriptor), STRING_VAARGS(nested),
+            STRING_VAARGS(cppType), STRING_VAARGS(cppType), STRING_VAARGS(cppType));
+        entries.AppendFormat("\t&g_typearg_" STRING_FMT ",\n", STRING_VAARGS(name));
+    }
+
+    if (!entries.len)
+    {
+        return {};
+    }
+    StringView arrayName = StringFormatNew(ctx.allocator, "g_templateArgs_" STRING_FMT, STRING_VAARGS(fieldName));
+    out.AppendFormat("static meTypeDescriptor* " STRING_FMT "[] = {\n" STRING_FMT "};\n",
+        STRING_VAARGS(arrayName), STRING_VAARGS(entries));
+    return arrayName;
+}
+
+void EmitField(StringBuilder& out, const meReflectedType& field, ClangParsingContext& ctx,
+    StringBuilder& templateArgs)
+{
+    bool parentIsTemplate = clang_getCursorLexicalParent(field.cursor).kind == CXCursor_ClassTemplate;
+    out.AppendFormat("%s{ .name = STRING_LIT(\"" STRING_FMT "\"), ",
+        parentIsTemplate ? "        " : "\t", STRING_VAARGS(field.name));
+    if (field.IsExcluded())
+    {
+        out.Append(STRING_LIT(".flags = NTH_BIT(meTypeDescriptorFlag_Excluded), "));
+    }
+    else
+    {
+        if (field.editorName)
+            out.AppendFormat(".editorName = STRING_LIT(\"%.*s\"), ", STRING_VAARGS(field.editorName));
+        if (field.tooltip)
+            out.AppendFormat(".tooltip = STRING_LIT(\"%.*s\"), ", STRING_VAARGS(field.tooltip));
+        if (field.flags & meTypeDescriptorFlagsSerializedBitmask)
+        {
+            out.Append(STRING_LIT(".flags = ("));
+            u32 num = 0;
+            for (u32 i = 0; i < meTypeDescriptorFlag_NonSerializedFlagsMarker; i++)
+            {
+                if (TEST_BIT(field.flags, i))
                 {
-                    templateTypesContent.AppendFormat(
-                        "static meTypeDescriptor g_intarg_%.*s_%u = { .value = %i };\n",
-                        STRING_VAARGS(field.name), (u32)templateArgIdx, templateArgType->value);
-                }
-                else if (DynArrayGetSize(templateArgType->templateTypes))
-                {
-                    // This named type arg is itself a template specialization.
-                    // Emit its nested integral stubs, then its templateArgs array,
-                    // then the intermediate descriptor.
-                    u32 numNestedArgs = DynArrayGetSize(templateArgType->templateTypes);
-                    for (u32 nestedIdx = 0; nestedIdx < numNestedArgs; nestedIdx++)
+                    if (num++ != 0)
                     {
-                        meReflectedType *nestedArg = templateArgType->templateTypes[nestedIdx];
-                        if (TEST_BIT(nestedArg->flags, meTypeDescriptorFlag_IntegralStub))
-                        {
-                            templateTypesContent.AppendFormat(
-                                "static meTypeDescriptor g_intarg_%.*s_%u_%u = { .value = %i };\n",
-                                STRING_VAARGS(field.name), (u32)templateArgIdx, nestedIdx, nestedArg->value);
-                        }
+                        out.Append(STRING_LIT(" | "));
                     }
-                    templateTypesContent.AppendFormat(
-                        "static meTypeDescriptor* g_nestedTemplateArgs_%.*s_%u[] = {\n",
-                        STRING_VAARGS(field.name), (u32)templateArgIdx);
-                    for (u32 nestedIdx = 0; nestedIdx < numNestedArgs; nestedIdx++)
-                    {
-                        meReflectedType *nestedArg = templateArgType->templateTypes[nestedIdx];
-                        if (TEST_BIT(nestedArg->flags, meTypeDescriptorFlag_IntegralStub))
-                        {
-                            templateTypesContent.AppendFormat(
-                                "\t&g_intarg_%.*s_%u_%u,\n",
-                                STRING_VAARGS(field.name), (u32)templateArgIdx, nestedIdx);
-                        }
-                        else
-                        {
-                            String nestedTDName = SanitizeAndCopyTypeDescriptorName(nestedArg->name, allocator);
-                            templateTypesContent.AppendFormat("\t&TD_" STRING_FMT ",\n", STRING_VAARGS(nestedTDName));
-                        }
-                    }
-                    templateTypesContent.Append(STRING_LIT("};\n"));
-                    String argTDName = SanitizeAndCopyTypeDescriptorName(templateArgType->name, allocator);
-                    // Use the full template spelling so (for instance) we get meTypedAsset<MAEntity>'s ctor, not just meAsset's.
-                    StringView ctorTypeName = templateArgType->fullTemplateName
-                        ? templateArgType->fullTemplateName
-                        : templateArgType->name;
-                    templateTypesContent.AppendFormat(
-"static meTypeDescriptor g_typearg_%.*s_%u =\n"
-"{\n"
-"    .name = STRING_LIT(\"" STRING_FMT "\"),\n"
-"    .size = %u, .align = %u,\n"
-"    .thisType = &TD_" STRING_FMT ",\n"
-"    .templatedTypes = meSpanTyped<meTypeDescriptor*>(g_nestedTemplateArgs_%.*s_%u),\n"
-"    .setToDefaultsFn = &meTypeDescriptorSetToDefaults<" STRING_FMT ">,\n"
-"    .destroyFn = &meTypeDescriptorGeneratedDestroy<" STRING_FMT ">,\n"
-"    .deepCopyFn = &meTypeDescriptorGeneratedDeepCopy<" STRING_FMT ">,\n"
-"};\n",
-                        STRING_VAARGS(field.name), (u32)templateArgIdx,
-                        STRING_VAARGS(templateArgType->name),
-                        templateArgType->size, templateArgType->align,
-                        STRING_VAARGS(argTDName),
-                        STRING_VAARGS(field.name), (u32)templateArgIdx,
-                        STRING_VAARGS(ctorTypeName),
-                        STRING_VAARGS(ctorTypeName),
-                        STRING_VAARGS(ctorTypeName)
-                    );
+                    StringView flagStr = meTypeDescriptorFlagToString(i);
+                    out.AppendFormat("NTH_BIT(" STRING_FMT ")", STRING_VAARGS(flagStr));
                 }
             }
-            templateTypesContent.AppendFormat("meTypeDescriptor* " STRING_FMT "[] = {\n", STRING_VAARGS(templateArgsListVarName));
-            for (DynArray_Foreach(field.templateTypes, templateArgIdx))
+            out.Append(STRING_LIT("), "));
+        }
+        out.AppendFormat(".version = %i, ", field.version);
+    }
+
+    if (parentIsTemplate)
+    {
+        out.AppendFormat(
+            ".size = sizeof(Reflected::" STRING_FMT "), .align = alignof(decltype(Reflected::" STRING_FMT ")), "
+            ".offsetBits = offsetof(Reflected, " STRING_FMT ") * 8, ",
+            STRING_VAARGS(field.name), STRING_VAARGS(field.name), STRING_VAARGS(field.name));
+    }
+    else
+    {
+        u32 size = field.size ? field.size : (field.innerType ? field.innerType->size : 0);
+        u32 align = field.align ? field.align : (field.innerType ? field.innerType->align : 0);
+        out.AppendFormat(".size = %i, .align = %i, .offsetBits = %i", size, align, field.offsetBits);
+        out.Append(field.IsExcluded() ? STRING_LIT(" ") : STRING_LIT(", "));
+    }
+
+    if (!field.IsExcluded())
+    {
+        CXType type = clang_getCursorType(field.cursor);
+        if (TEST_BIT(field.flags, meTypeDescriptorFlag_ConstantArray))
+        {
+            type = clang_getArrayElementType(type);
+        }
+        CXType argumentSource = {};
+        StringView descriptor = DescriptorName(type, ctx, argumentSource);
+        // A template field has no concrete template argument descriptors yet.
+        if (descriptor && (argumentSource.kind == CXType_Invalid || !parentIsTemplate || clang_Type_getSizeOf(type) >= 0))
+        {
+            out.AppendFormat(".thisType = &" STRING_FMT ", ", STRING_VAARGS(descriptor));
+            if (StringView args = EmitTemplateArguments(templateArgs, argumentSource, field.name, ctx))
             {
-                meReflectedType *templateArgType = field.templateTypes[templateArgIdx];
-                if (TEST_BIT(templateArgType->flags, meTypeDescriptorFlag_IntegralStub))
-                {
-                    templateTypesContent.AppendFormat(
-                        "\t&g_intarg_%.*s_%u,\n",
-                        STRING_VAARGS(field.name), (u32)templateArgIdx);
-                }
-                else if (DynArrayGetSize(templateArgType->templateTypes))
-                {
-                    // nested template descriptor (e.g. meTypedAsset<MAEntity>)
-                    templateTypesContent.AppendFormat(
-                        "\t&g_typearg_%.*s_%u,\n",
-                        STRING_VAARGS(field.name), (u32)templateArgIdx);
-                }
-                else
-                {
-                    String templateTDName = SanitizeAndCopyTypeDescriptorName(templateArgType->name, allocator);
-                    templateTypesContent.AppendFormat("\t&TD_" STRING_FMT ",\n", STRING_VAARGS(templateTDName));
-                }
+                out.AppendFormat(".templatedTypes = meSpanTyped<meTypeDescriptor*>(" STRING_FMT "), ", STRING_VAARGS(args));
             }
-            templateTypesContent.Append(STRING_LIT("};\n"));
-            out.AppendFormat(
-                ".templatedTypes = meSpanTyped<meTypeDescriptor*>(" STRING_FMT "), ",
-                STRING_VAARGS(templateArgsListVarName));
         }
     }
     out.Append(STRING_LIT("},"));
 }
 
-void EmitDescriptorInitializer(StringBuilder& out, const meReflectedType& type)
+void EmitDescriptorInitializer(StringBuilder& out, const meReflectedType& type, StringView cppType, StringView fields)
 {
     if (type.descriptorFactory)
     {
         out.AppendFormat(STRING_FMT "(", STRING_VAARGS(type.descriptorFactory));
     }
     out.Append(STRING_LIT("{\n"));
-    out.AppendFormat("\t.name = STRING_LIT(\"%.*s\"),\n", STRING_VAARGS(type.name));
+    out.AppendFormat("\t\t.name = STRING_LIT(\"%.*s\"),\n", STRING_VAARGS(type.name));
     if (type.editorName)
-        out.AppendFormat("\t.editorName = STRING_LIT(\"%.*s\"),\n", STRING_VAARGS(type.editorName));
+        out.AppendFormat("\t\t.editorName = STRING_LIT(\"%.*s\"),\n", STRING_VAARGS(type.editorName));
     if (type.tooltip)
-        out.AppendFormat("\t.tooltip = STRING_LIT(\"%.*s\"),\n", STRING_VAARGS(type.tooltip));
+        out.AppendFormat("\t\t.tooltip = STRING_LIT(\"%.*s\"),\n", STRING_VAARGS(type.tooltip));
 
-    if (DynArrayGetSize(type.children))
+    if (fields)
     {
-        out.AppendFormat("\t.fields = {g_%.*s_fields},\n", STRING_VAARGS(type.name));
+        out.AppendFormat("\t\t.fields = {" STRING_FMT "},\n", STRING_VAARGS(fields));
     }
-    out.AppendFormat("\t.version = %i,\n", type.version);
-    out.AppendFormat("\t.size = %i,\n", type.size);
-    out.AppendFormat("\t.align = %i,\n", type.align);
+    out.AppendFormat("\t\t.version = %i,\n", type.version);
+    if (type.cursor.kind == CXCursor_ClassTemplate)
+    {
+        out.Append(STRING_LIT("\t\t.size = sizeof(Reflected),\n\t\t.align = alignof(Reflected),\n"));
+    }
+    else
+    {
+        out.AppendFormat("\t\t.size = %i,\n", type.size);
+        out.AppendFormat("\t\t.align = %i,\n", type.align);
+    }
     if (type.serializerFnName)
     {
-        out.AppendFormat("\t.serializerFn = " STRING_FMT ",\n", STRING_VAARGS(type.serializerFnName));
+        out.AppendFormat("\t\t.serializerFn = " STRING_FMT ",\n", STRING_VAARGS(type.serializerFnName));
     }
     if (type.deserializerFnName)
     {
-        out.AppendFormat("\t.deserializerFn = " STRING_FMT ",\n", STRING_VAARGS(type.deserializerFnName));
+        out.AppendFormat("\t\t.deserializerFn = " STRING_FMT ",\n", STRING_VAARGS(type.deserializerFnName));
     }
     if (type.equalsFnName)
     {
-        out.AppendFormat("\t.equalsFn = " STRING_FMT ",\n", STRING_VAARGS(type.equalsFnName));
+        out.AppendFormat("\t\t.equalsFn = " STRING_FMT ",\n", STRING_VAARGS(type.equalsFnName));
     }
     if (type.editorRenderFnName)
     {
-        out.AppendFormat("\t.editorRenderFn = " STRING_FMT ",\n", STRING_VAARGS(type.editorRenderFnName));
+        out.AppendFormat("\t\t.editorRenderFn = " STRING_FMT ",\n", STRING_VAARGS(type.editorRenderFnName));
     }
 
-    out.AppendFormat("\t.setToDefaultsFn = &meTypeDescriptorSetToDefaults<" STRING_FMT ">,\n", STRING_VAARGS(type.name));
+    out.AppendFormat("\t\t.setToDefaultsFn = &meTypeDescriptorSetToDefaults<" STRING_FMT ">,\n", STRING_VAARGS(cppType));
     if (type.destroyFnName)
     {
-        out.AppendFormat("\t.destroyFn = " STRING_FMT ",\n", STRING_VAARGS(type.destroyFnName));
+        out.AppendFormat("\t\t.destroyFn = " STRING_FMT ",\n", STRING_VAARGS(type.destroyFnName));
     }
     else
     {
-        out.AppendFormat("\t.destroyFn = &meTypeDescriptorGeneratedDestroy<" STRING_FMT ">,\n", STRING_VAARGS(type.name));
+        out.AppendFormat("\t\t.destroyFn = &meTypeDescriptorGeneratedDestroy<" STRING_FMT ">,\n", STRING_VAARGS(cppType));
     }
     if (type.deepCopyFnName)
     {
-        out.AppendFormat("\t.deepCopyFn = " STRING_FMT ",\n", STRING_VAARGS(type.deepCopyFnName));
+        out.AppendFormat("\t\t.deepCopyFn = " STRING_FMT ",\n", STRING_VAARGS(type.deepCopyFnName));
     }
     else
     {
-        out.AppendFormat("\t.deepCopyFn = &meTypeDescriptorGeneratedDeepCopy<" STRING_FMT ">,\n", STRING_VAARGS(type.name));
+        out.AppendFormat("\t\t.deepCopyFn = &meTypeDescriptorGeneratedDeepCopy<" STRING_FMT ">,\n", STRING_VAARGS(cppType));
     }
-    out.Append(STRING_LIT("}"));
+    out.Append(type.cursor.kind == CXCursor_ClassTemplate ? STRING_LIT("    }") : STRING_LIT("}"));
     if (type.descriptorFactory)
     {
         out.Append(STRING_LIT(")"));
     }
     out.Append(STRING_LIT(";\n"));
+}
+
+void EmitDescriptorTemplate(StringBuilder& out, const meReflectedType& type, ClangParsingContext& ctx)
+{
+    StringBuilder arguments(ctx.allocator);
+    StringView head = GetTemplateHead(type, ctx, arguments);
+    if (!head)
+    {
+        return;
+    }
+
+    String symbol = SanitizeAndCopyTypeDescriptorName(type.name, ctx.allocator);
+    out.AppendFormat(
+        STRING_FMT "\ninline meTypeDescriptor TD_" STRING_FMT " = []() -> meTypeDescriptor\n{\n"
+        "    using Reflected = " STRING_FMT STRING_FMT ";\n",
+        STRING_VAARGS(head), STRING_VAARGS(symbol), STRING_VAARGS(type.name), STRING_VAARGS(arguments));
+    StringView fields = {};
+    bool hasFields = DynArrayGetSize(type.children);
+    if (hasFields)
+    {
+        fields = STRING_LIT("fields");
+        StringBuilder fieldEntries(ctx.allocator);
+        for (DynArray_Foreach(type.children, i))
+        {
+            EmitField(fieldEntries, *type.children[i], ctx, out);
+            fieldEntries.Append(STRING_LIT("\n"));
+        }
+        out.AppendFormat("    static meTypeDescriptor " STRING_FMT "[] = \n\t{\n" STRING_FMT "    };\n", STRING_VAARGS(fields), STRING_VAARGS(fieldEntries));
+    }
+
+    out.AppendFormat("    meTypeDescriptorRegister(TypeHash<Reflected>(), &TD_" STRING_FMT STRING_FMT ");\n",
+        STRING_VAARGS(symbol), STRING_VAARGS(arguments));
+    out.Append(STRING_LIT("    return "));
+    EmitDescriptorInitializer(out, type, STRING_LIT("Reflected"), fields);
+    out.Append(STRING_LIT("}();\n"));
 }
 
 bool GenerateForwardDecls(
@@ -1582,28 +1505,20 @@ bool GenerateForwardDecls(
     bool generatedAny = false;
     for (const auto &[nameID, typeRefl] : reflectedTypes)
     {
-        if (typeRefl.IsExcluded())
-            continue;
-        if (IsStructural(typeRefl.kind))
+        if (IsClassOrStruct(typeRefl.cursor.kind) && !typeRefl.IsExcluded())
         {
             String uppercaseName = SanitizeAndCopyTypeDescriptorName(typeRefl.name, allocator);
-            u32 numChildren = DynArrayGetSize(typeRefl.children);
-            if (numChildren > 0)
+            for (DynArray_Foreach(typeRefl.children, i))
             {
-                for (u32 i = 0; i < numChildren; i++)
+                const meReflectedType &field = *typeRefl.children[i];
+                if (!TEST_BIT(field.flags, meTypeDescriptorFlag_IncludeInGeneratedHeader) ||
+                    !field.innerType || !field.innerType->name || !DynArrayGetSize(field.innerType->children))
                 {
-                    meReflectedType &childReflType = *typeRefl.children[i];
-                    if (childReflType.innerType && childReflType.innerType->name)
-                    {
-                        bool isPrimitive = !childReflType.innerType->children || DynArrayGetSize(childReflType.innerType->children) == 0;
-                        if (isPrimitive || !TEST_BIT(childReflType.flags, meTypeDescriptorFlag_IncludeInGeneratedHeader))
-                        {
-                            continue;
-                        }
-                        String underlyingTD = SanitizeAndCopyTypeDescriptorName(childReflType.innerType->name, allocator);
-                        builder.AppendFormat("extern meTypeDescriptor TD_%.*s;\n", STRING_VAARGS(underlyingTD));
-                    }
+                    continue;
                 }
+
+                String underlyingTD = SanitizeAndCopyTypeDescriptorName(field.innerType->name, allocator);
+                builder.AppendFormat("extern meTypeDescriptor TD_%.*s;\n", STRING_VAARGS(underlyingTD));
             }
             builder.AppendFormat("extern meTypeDescriptor TD_%.*s;\n", STRING_VAARGS(uppercaseName));
             if (typeRefl.deserializerFnName)
@@ -1699,8 +1614,9 @@ s32 needsRebuild(const char *output_path, const char **input_paths, size_t input
 bool ProcessReflectedFile(
     const meReflectedFile &fileRefl,
     const char *headerOutputFolder,
-    meAllocator *allocator)
+    ClangParsingContext& ctx)
 {
+    meAllocator *allocator = ctx.allocator;
     StringBuilder headerContentBuilder = StringBuilder(allocator, MEGABYTES_BYTES(1));
 
     StringView parsedHeaderExistingPath = fileRefl.fileName;
@@ -1720,12 +1636,36 @@ bool ProcessReflectedFile(
     headerContentBuilder.Append(STRING_LIT("#include \"reflector/reflection_types.h\"\n"));
     headerContentBuilder.AppendFormat("STATIC_ASSERT(ConstexprStrstr(STRING_LIT(__FILE__), STRING_LIT(\"%.*s\")) != -1);\n", STRING_VAARGS(parsedHeaderFilenameNoExt));
 
-    bool generatedAny = false;
     bool generatedFwdDecls = GenerateForwardDecls(headerContentBuilder, fileRefl.reflectedTypes, allocator);
-    generatedAny |= generatedFwdDecls;
+
+    bool hasTemplates = false;
+    for (const auto& [nameID, type] : fileRefl.reflectedTypes)
+    {
+        if (type.cursor.kind != CXCursor_ClassTemplate || type.IsExcluded())
+        {
+            continue;
+        }
+        if (!hasTemplates)
+        {
+            StringView sourceHeader = parsedHeaderExistingPath.OffsetView(ctx.projectRootDir.len);
+            if (sourceHeader[0] == '/')
+            {
+                sourceHeader = sourceHeader.OffsetView(1);
+            }
+            headerContentBuilder.AppendFormat("#include \"" STRING_FMT "\"\n", STRING_VAARGS(sourceHeader));
+            hasTemplates = true;
+        }
+        EmitDescriptorTemplate(headerContentBuilder, type, ctx);
+    }
 
     StringView fileContent = headerContentBuilder;
     if (fileContent && !WriteGeneratedFile(dstHeaderFilePath.cstr(), fileContent.data, fileContent.len)) return false;
+    // 0 fwd decls (with templates) implies we only had stuff to emit to the header, and the cpp file will be empty so lets not even bother emitting it
+    // since templates only affect generated header code
+    if (hasTemplates && !generatedFwdDecls)
+    {
+        return true;
+    }
 
     StringBuilder sourceContentBuilder = StringBuilder(allocator, MEGABYTES_BYTES(1), StringBuilder::IsScopedAlloc(true));
     sourceContentBuilder.Append(STRING_LIT("// ====== THIS FILE IS AUTOGENERATED =======\n"));
@@ -1734,9 +1674,7 @@ bool ProcessReflectedFile(
 
     for (const auto &[nameID, typeRefl] : fileRefl.reflectedTypes)
     {
-        if (typeRefl.IsExcluded())
-            continue;
-        if (IsStructural(typeRefl.kind))
+        if (IsClassOrStruct(typeRefl.cursor.kind) && !typeRefl.IsExcluded())
         {
             String uppercaseName = SanitizeAndCopyTypeDescriptorName(typeRefl.name, allocator);
             u32 numChildren = DynArrayGetSize(typeRefl.children);
@@ -1771,8 +1709,8 @@ bool ProcessReflectedFile(
                         numPaddingMembers++;
                     }
 
-                    EmitField(fieldsArrayContent, childReflType, allocator, templateTypesContent);
-                    if (!childReflType.IsExcluded() && i != numChildren - 1)
+                    EmitField(fieldsArrayContent, childReflType, ctx, templateTypesContent);
+                    if (i != numChildren - 1)
                     {
                         fieldsArrayContent.Append(STRING_LIT("\n"));
                     }
@@ -1799,19 +1737,20 @@ bool ProcessReflectedFile(
                     "meTypeDescriptor g_%.*s_fields[%i] = {\n%.*s\n};\n",
                     STRING_VAARGS(typeRefl.name), numChildren + numPaddingMembers, STRING_VAARGS(fieldsArrayContent));
             }
+            StringView fields = DynArrayGetSize(typeRefl.children)
+                ? StringFormatNew(allocator, "g_" STRING_FMT "_fields", STRING_VAARGS(typeRefl.name)) : StringView{};
             sourceContentBuilder.AppendFormat("meTypeDescriptor TD_%.*s = ", STRING_VAARGS(uppercaseName));
-            EmitDescriptorInitializer(sourceContentBuilder, typeRefl);
+            EmitDescriptorInitializer(sourceContentBuilder, typeRefl, typeRefl.name, fields);
             sourceContentBuilder.AppendFormat(
                 "ME_REGISTER_STATIC_TYPE_DESCRIPTOR(" STRING_FMT ", TD_%.*s);\n",
                 STRING_VAARGS(typeRefl.name),
                 STRING_VAARGS(uppercaseName));
-            generatedAny = true;
         }
     }
 
     StringView dstSourcePath = StringFormatTmp("%s/%.*s.generated.cpp", headerOutputFolder, STRING_VAARGS(parsedHeaderFilenameNoExt));
     if (!WriteGeneratedFile(dstSourcePath.cstr(), sourceContentBuilder.data, sourceContentBuilder.len)) return false;
-    return generatedAny;
+    return generatedFwdDecls;
 }
 
 // ========= CompileRun system ======================
@@ -1864,19 +1803,27 @@ bool CreateCompileRunInterpreter(
     u32 numCompileRunDecls = DynArrayGetSize(ctx.compileRunDecls);
     for (u32 i = 0; i < numCompileRunDecls; i++)
     {
-        code.Append(ctx.compileRunDecls[i].functionSource);
+        CXCursor function = ctx.compileRunDecls[i];
+        StringView source = ExtractSourceRange(clang_getCursorExtent(function), *ctx.tu);
+        if (!source)
+        {
+            StringView name = GetCursorSpellingName(function, ctx.allocator);
+            LOG_ERROR(Reflector, "Failed to extract source for compile-run function {}", LogSV(name));
+            return false;
+        }
+        code.Append(source);
         code.Append(STRING_LIT("\n\n"));
     }
     for (u32 i = 0; i < numCompileRunDecls; i++)
     {
-        const meCompileRunDecl &decl = ctx.compileRunDecls[i];
+        StringView name = GetCursorSpellingName(ctx.compileRunDecls[i], ctx.allocator);
         code.AppendFormat(
             "extern \"C\" void me_compile_run_entry_%u(meCompileRunContext* ctx)\n"
             "{\n"
             "    %.*s(ctx);\n"
             "}\n\n",
             i,
-            STRING_VAARGS(decl.functionName));
+            STRING_VAARGS(name));
     }
 
     //LOG_INFO(Reflector, "{}", LogSV(code)); // for debugging - prints the string passed to the interpreter
@@ -1902,24 +1849,26 @@ bool CreateCompileRunInterpreter(
     return true;
 }
 
-void FillCompileRunContextCommon(meCompileRunContext& runCtx, ClangParsingContext& ctx)
-{
-    runCtx.translationUnit = *ctx.tu;
-}
-
 void RunCompileRunStageForDecl(
     ClangParsingContext& ctx,
-    const meAnnotatedDecl& decl,
+    CXCursor decl,
     meCompileRunStage stage,
     const std::vector<CompileRunEntryFn>& entryFns)
 {
     meCompileRunContext runCtx = {};
-    FillCompileRunContextCommon(runCtx, ctx);
+    runCtx.translationUnit = *ctx.tu;
     runCtx.stage = stage;
-    runCtx.cursor = decl.cursor;
-    runCtx.reflectOp = decl.op;
-    runCtx.macroContent = decl.macroContent;
-    runCtx.sourceFile = decl.sourceFile ? decl.sourceFile.cstr() : nullptr;
+    runCtx.cursor = decl;
+    if (stage == meCompileRunStage_VisitDecl)
+    {
+        runCtx.macroContent = ParseReflectionMacroContent(decl, *ctx.tu);
+        runCtx.reflectOp = ParseReflectionMacroOp(runCtx.macroContent);
+        String sourceFile = GetHeaderPathForCursor(decl, ctx.allocator);
+        if (sourceFile)
+        {
+            runCtx.sourceFile = CStringFromString(sourceFile, ctx.allocator);
+        }
+    }
     for (CompileRunEntryFn entry : entryFns)
     {
         entry(&runCtx);
@@ -1954,9 +1903,7 @@ bool RunCompileRunDecls(ClangParsingContext& ctx)
     {
         RunCompileRunStageForDecl(ctx, ctx.annotatedDecls[declIdx], meCompileRunStage_VisitDecl, entryFns);
     }
-    meAnnotatedDecl decl = {};
-    decl.cursor = clang_getNullCursor();
-    RunCompileRunStageForDecl(ctx, decl, meCompileRunStage_Finalize, entryFns);
+    RunCompileRunStageForDecl(ctx, clang_getNullCursor(), meCompileRunStage_Finalize, entryFns);
     return true;
 }
 

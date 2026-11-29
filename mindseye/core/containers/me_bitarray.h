@@ -5,7 +5,7 @@
 #include "core/me_defines.h"
 
 template <u32 N>
-struct meBitArray
+struct MEREFLECT(type) meBitArray
 {
     using Word = u32;
     static constexpr u32 BITS_PER_WORD = 32;

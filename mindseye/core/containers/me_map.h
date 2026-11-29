@@ -84,8 +84,9 @@ struct meMapNode
     decltype(auto) get() &&;
 };
 
+// TODO: implement map push/remove/iterate/editor render just like dynarray has
 template <typename Key, typename Value, typename Hasher = StandardHasher>
-struct meMap
+struct MEREFLECT(type) meMap
 {
     using HashType = u64;
     using NodeType = meMapNode<Key, Value>;
