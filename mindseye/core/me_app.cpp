@@ -193,10 +193,10 @@ static void InitializeEngineConfig(EngineContext* engine)
 	else
 	{
 		meSerializeResult result = {};
-		DeserializeContext deserializeCtx = {};
+		SerializationContext deserializeCtx = {};
 		deserializeCtx.mode = meSerializationMode_Text;
 		deserializeCtx.typeDesc = &TD_MEUSERCONFIG;
-		deserializeCtx.externalDataAllocator = &engine->engineArena;
+		deserializeCtx.allocator = &engine->engineArena;
 		deserializeCtx.outputData = SPAN_FROM(engine->userConfig);
 		deserializeCtx.outResult = &result;
 		DeserializeFromFileBlocking(userProjectConfigPath, deserializeCtx);
@@ -212,7 +212,7 @@ static void InitializeEngineConfig(EngineContext* engine)
 		deserializeCtx = {};
 		deserializeCtx.mode = meSerializationMode_Text;
 		deserializeCtx.typeDesc = &TD_MEAPPCONFIG;
-		deserializeCtx.externalDataAllocator = &engine->engineArena;
+		deserializeCtx.allocator = &engine->engineArena;
 		deserializeCtx.outputData = SPAN_FROM(engine->appConfig);
 		deserializeCtx.outResult = &result;
 		DeserializeFromFileBlocking(userAppConfigPathAbs, deserializeCtx);

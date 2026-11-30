@@ -573,10 +573,10 @@ bool meAssetLoader::meAssetCompile(meAsset& asset)
     StringView assetPath = meAssetGetAbsPathForResource(diskPath);
     meSerializeResult result;
     result.ownerMaid = asset.id;
-    DeserializeContext ctx = {};
+    SerializationContext ctx = {};
     ctx.mode = meSerializationMode_Text;
     ctx.typeDesc = assetTypeDesc;
-    ctx.externalDataAllocator = resourcePool->GetPayloadAllocator();
+    ctx.allocator = resourcePool->GetPayloadAllocator();
     ctx.outputData = meSpan(asset.runtimeContent.get(), assetTypeDesc->size);
     ctx.outResult = &result;
     DeserializeFromFileBlocking(assetPath, ctx);
@@ -680,7 +680,7 @@ bool meAssetLoader::meAssetWrite(meAsset& asset)
 	StringView diskPath = meAssetIndexGetFilesystemPath(asset.id);
 	StringView assetPath = meAssetGetAbsPathForResource(diskPath);
 	meAllocator* tempAllocator = GetTLScratch();
-	SerializeContext ctx = {};
+	SerializationContext ctx = {};
 	ctx.mode = meSerializationMode_Text;
 	ctx.typeDesc = assetTypeDesc;
 	ctx.allocator = tempAllocator;

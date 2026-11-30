@@ -1524,12 +1524,12 @@ bool GenerateForwardDecls(
             if (typeRefl.deserializerFnName)
             {
                 // matches signature of DeserializerFn
-                builder.AppendFormat("bool " STRING_FMT "(const meTypeDescriptor& typeDescriptor, DeserializeContext& ctx);\n", STRING_VAARGS(typeRefl.deserializerFnName));
+                builder.AppendFormat("bool " STRING_FMT "(const meTypeDescriptor& typeDescriptor, SerializationContext& ctx);\n", STRING_VAARGS(typeRefl.deserializerFnName));
             }
             if (typeRefl.serializerFnName)
             {
                 // matches signature of SerializerFn
-                builder.AppendFormat("bool " STRING_FMT "(const meTypeDescriptor& typeDescriptor, SerializeContext& ctx);\n", STRING_VAARGS(typeRefl.serializerFnName));
+                builder.AppendFormat("bool " STRING_FMT "(const meTypeDescriptor& typeDescriptor, SerializationContext& ctx);\n", STRING_VAARGS(typeRefl.serializerFnName));
             }
             if (typeRefl.equalsFnName)
             {

@@ -34,10 +34,10 @@ bool meSerializeTryReadHeader(
 	meAllocator* allocator,
 	meSerializedHeader* outHeader);
 
-meSerializeResult SerializeBlocking(SerializeContext& ctx);
+meSerializeResult SerializeBlocking(SerializationContext& ctx);
 
-void DeserializeBlocking(DeserializeContext& ctx);
+void DeserializeBlocking(SerializationContext& ctx);
 
 void DeserializeFromFileBlocking(
 	StringView file,
-	DeserializeContext& ctx);
+	SerializationContext& ctx);

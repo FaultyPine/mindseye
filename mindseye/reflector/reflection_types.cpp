@@ -462,11 +462,11 @@ ME_REGISTER_STATIC_TYPE_DESCRIPTOR(String, TD_STRING);
 
 bool DynArraySerializerToStringFn(
 	const meTypeDescriptor& typeDescriptor,
-	SerializeContext& ctx);
+	SerializationContext& ctx);
 
 bool DynArrayDeserializerFromStringFn(
 	const meTypeDescriptor& typeDescriptor,
-	DeserializeContext& ctx);
+	SerializationContext& ctx);
 
 static void DynArrayIterateContent(void* containerPtr, const meTypeDescriptor* fieldDesc,
                                    meTypeIterateElementFn visitor, void* userData)

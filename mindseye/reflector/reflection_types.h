@@ -18,38 +18,26 @@ enum meSerializationMode
 	meSerializationMode_Binary,
 };
 
-struct DeserializeContext
+struct SerializationContext
 {
 	meSerializationMode mode = (meSerializationMode)-1;
 	const meTypeDescriptor* typeDesc = nullptr;
-	// data to be deserialized, I.E. a string like "0.1" or equivalent
-	meSpan sourceData = {};
-	// POD, preallocated before deserialization functions are called
-	meSpan outputData = {};
-	meChunker* chunker = nullptr;
-	// external pointer buffer, allocated inside deserialization funcs with the following allocator
-	meSpan outputDataExternal = {};
-	meAllocator* externalDataAllocator = {};
-	// for templated types, this is can be used to get the template params
+	// for templated types, identifies the descriptor with the template parameters
 	const meTypeDescriptor* parentType = {};
-	meSerializeResult* outResult = nullptr;
-};
-
-struct SerializeContext
-{
-	meSerializationMode mode = (meSerializationMode)-1;
-	const meTypeDescriptor* typeDesc = nullptr;
-	// serializing funcs should allocate the string/extra data using this
+	meChunker* chunker = nullptr;
+	// allocates serialized output or external data during deserialization
 	meAllocator* allocator = {};
-	// data for the current object, field, or array element
+	// object data during serialization, or the input buffer for deserialization
 	meSpan sourceData = {};
+
 	// top-level source data and type for nested serializer callbacks
-	const SerializeContext* rootContext = nullptr;
-	// the output serialized buffer
+	const SerializationContext* rootContext = nullptr;
 	meOwningSpan serializedData = {};
-	meChunker* chunker = nullptr;
-	// for templated types, this is can be used to get the template params
-	const meTypeDescriptor* parentType = {};
+
+	// preallocated object data and any external buffer allocated by the deserializer
+	meSpan outputData = {};
+	meSpan outputDataExternal = {};
+	meSerializeResult* outResult = nullptr;
 };
 
 struct EditorRenderContext
@@ -82,11 +70,7 @@ StringView meTypeDescriptorFlagToString(meTypeDescriptorFlags flag);
 
 typedef bool(*SerializerFn)(
 	const meTypeDescriptor& typeDescriptor,
-	SerializeContext& ctx);
-
-typedef bool(*DeserializerFn)(
-	const meTypeDescriptor& typeDescriptor,
-	DeserializeContext& ctx);
+	SerializationContext& ctx);
 
 typedef bool (*EditorRenderFn)(
     EditorRenderContext& ctx);
@@ -164,7 +148,7 @@ struct meTypeDescriptor
 	// for non-pod types, these can be assigned and will
 	// be called instead of default primitive serialization funcs
 	SerializerFn serializerFn = nullptr;
-	DeserializerFn deserializerFn = nullptr;
+	SerializerFn deserializerFn = nullptr;
     // compare two buffers of this type for semantic equality
     EqualsFn equalsFn = nullptr;
     EditorRenderFn editorRenderFn = nullptr;
@@ -375,14 +359,14 @@ extern meTypeDescriptor TD_STRINGVIEW;
 extern meTypeDescriptor TD_STRING;
 
 // Serializer/Deserializer functions for sized buffer types
-bool sizedBufferSerializer(const meTypeDescriptor&, SerializeContext& ctx);
-bool sizedBufferDeserializer(const meTypeDescriptor&, DeserializeContext& ctx);
-bool stringSerializer(const meTypeDescriptor&, SerializeContext& ctx);
-bool stringDeserializer(const meTypeDescriptor&, DeserializeContext& ctx);
-bool primitiveSerializer(const meTypeDescriptor&, SerializeContext& ctx);
-bool primitiveDeserializer(const meTypeDescriptor&, DeserializeContext& ctx);
-bool serializationDisallowed(const meTypeDescriptor&, SerializeContext& ctx);
-bool deserializationDisallowed(const meTypeDescriptor&, DeserializeContext& ctx);
+bool sizedBufferSerializer(const meTypeDescriptor&, SerializationContext& ctx);
+bool sizedBufferDeserializer(const meTypeDescriptor&, SerializationContext& ctx);
+bool stringSerializer(const meTypeDescriptor&, SerializationContext& ctx);
+bool stringDeserializer(const meTypeDescriptor&, SerializationContext& ctx);
+bool primitiveSerializer(const meTypeDescriptor&, SerializationContext& ctx);
+bool primitiveDeserializer(const meTypeDescriptor&, SerializationContext& ctx);
+bool serializationDisallowed(const meTypeDescriptor&, SerializationContext& ctx);
+bool deserializationDisallowed(const meTypeDescriptor&, SerializationContext& ctx);
 bool sizedBufferEquals(const meTypeDescriptor& td, const void* a, const void* b);
 void sizedBufferDestroy(const meTypeDescriptor& td, DestroyContext& ctx);
 void stringDestroy(const meTypeDescriptor& td, DestroyContext& ctx);
