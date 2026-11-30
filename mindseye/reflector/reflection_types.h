@@ -41,12 +41,13 @@ struct SerializeContext
 	const meTypeDescriptor* typeDesc = nullptr;
 	// serializing funcs should allocate the string/extra data using this
 	meAllocator* allocator = {};
-	// buffer that should be serialized
+	// data for the current object, field, or array element
 	meSpan sourceData = {};
+	// top-level source data and type for nested serializer callbacks
+	const SerializeContext* rootContext = nullptr;
 	// the output serialized buffer
 	meOwningSpan serializedData = {};
 	meChunker* chunker = nullptr;
-	DynArray<MAID>* assetDependencies = nullptr;
 	// for templated types, this is can be used to get the template params
 	const meTypeDescriptor* parentType = {};
 };
