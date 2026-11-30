@@ -82,13 +82,13 @@ static bool PrepareSerializedHeaderInAssetData(
 	meSpan assetData,
 	bool resetDependencies)
 {
-	meSpan serializedHeader = meSerializeTryGetSerializedHeader(typeDesc, assetData);
+	meSerializedHeader* serializedHeader = meSerializeTryGetSerializedHeader(typeDesc, assetData);
 	if (!serializedHeader)
 	{
 		return false;
 	}
 
-	meSerializedHeader& header = *(meSerializedHeader*)serializedHeader.data;
+	meSerializedHeader& header = *serializedHeader;
 	MAID assetHeader = header.assetHeader;
 	header.magic = ME_BINARY_SERIALIZED_MAGIC;
 	header.formatVersion = ME_BINARY_SERIALIZED_VERSION;
@@ -458,8 +458,9 @@ static bool TryReadSerializedHeaderField(
 		return false;
 	}
 	ME_ON_SCOPE_EXIT([&chunker]() { chunker.EndField(); });
-	return ChunkWithTypeDescriptor(TD_MESERIALIZEDHEADER, chunker, &header, allocator, nullptr, nullptr) &&
-		chunker.IsReadMode();
+	bool success = ChunkWithTypeDescriptor(TD_MESERIALIZEDHEADER, chunker, &header, allocator, nullptr, nullptr);
+	success &= chunker.IsReadMode();
+    return success;
 }
 
 static bool SerializeChunkerPass(
@@ -469,14 +470,14 @@ static bool SerializeChunkerPass(
 {
 	const meTypeDescriptor& typeDesc = *ctx.typeDesc;
 	PrepareSerializedHeaderInAssetData(typeDesc, ctx.sourceData, resetDependencies);
-	DynArray<MAID>* dependencies = nullptr;
-	meSpan serializedHeader = meSerializeTryGetSerializedHeader(typeDesc, ctx.sourceData);
-	if (serializedHeader)
+	meSerializedHeader* serializedHeader = meSerializeTryGetSerializedHeader(typeDesc, ctx.sourceData);
+	if (!serializedHeader)
 	{
-		dependencies = &((meSerializedHeader*)serializedHeader.data)->dependencies;
+        return false;
 	}
+    DynArray<MAID>& dependencies = serializedHeader->dependencies;
 	meChunker chunker(ctx.mode, mode, ctx.allocator, ctx.serializedData);
-	if (!ChunkWithTypeDescriptor(typeDesc, chunker, ctx.sourceData.data, ctx.allocator, nullptr, nullptr, dependencies))
+	if (!ChunkWithTypeDescriptor(typeDesc, chunker, ctx.sourceData.data, ctx.allocator, nullptr, nullptr, &dependencies))
 	{
 		return false;
 	}

@@ -364,12 +364,7 @@ MEAPI StringView meAssetGetRelPathForResource(StringView resourcePath);
 
 // Takes a buffer that has been deserialized from an asset and attempts to find
 // the serialized "header" field inherited from meBaseAsset.
-meSpan meSerializeTryGetSerializedHeader(
-	const meTypeDescriptor& typeDesc,
-	meSpan serializedBuffer);
-
-// Returns a buffer pointing to the MAID inside meBaseAsset's serialized header.
-meSpan meSerializeTryGetAssetHeader(
+meSerializedHeader* meSerializeTryGetSerializedHeader(
 	const meTypeDescriptor& typeDesc,
 	meSpan serializedBuffer);
 

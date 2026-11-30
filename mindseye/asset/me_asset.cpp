@@ -757,38 +757,25 @@ StringView meAssetGetRelPathForResource(StringView resourcePath)
 	return resourcePath;
 }
 
-meSpan meSerializeTryGetSerializedHeader(
+meSerializedHeader* meSerializeTryGetSerializedHeader(
 	const meTypeDescriptor& typeDesc,
 	meSpan serializedBuffer)
 {
-	meSpan result = {};
+	meSpan serializedHeaderSpan = {};
 	meTypeDescriptorWalkMembers(typeDesc, serializedBuffer.data,
 		[&](const meTypeDescriptorMember& member)
 		{
 			// search top-level fields for the meBaseAsset serialized header
 			if (member.field.thisType == &TD_MESERIALIZEDHEADER && StringCompare(member.field.name, meAssetGetAssetHeaderFieldName()))
 			{
-				result = serializedBuffer.Subspan(member.offsetBytes, member.field.size);
+				serializedHeaderSpan = serializedBuffer.Subspan(member.offsetBytes, member.field.size);
 				return false;
 			}
 			return true;
 		},
 		false);
-	return result;
+	return serializedHeaderSpan.isValid() ? (meSerializedHeader*)serializedHeaderSpan.data : nullptr;
 }
-
-meSpan meSerializeTryGetAssetHeader(
-	const meTypeDescriptor& typeDesc,
-	meSpan serializedBuffer)
-{
-	meSpan serializedHeader = meSerializeTryGetSerializedHeader(typeDesc, serializedBuffer);
-	if (serializedHeader)
-	{
-		return serializedHeader.Subspan(offsetof(meSerializedHeader, assetHeader), sizeof(MAID));
-	}
-	return {};
-}
-
 
 StringView meAssetEnsurePathHasGoodExtension(
     const StringView& assetPath, 
