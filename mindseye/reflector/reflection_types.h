@@ -185,6 +185,8 @@ struct meTypeDescriptor
 	{
 		return !(TEST_BIT(flags, meTypeDescriptorFlag_Excluded) || TEST_BIT(flags, meTypeDescriptorFlag_PaddingMember));
 	}
+
+	MEAPI void ConstructDefault(void* data) const;
 };
 
 typedef meMap<u64, meTypeDescriptor*> meTypeDescriptorRegistry;

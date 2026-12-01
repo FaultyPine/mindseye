@@ -305,7 +305,7 @@ static bool ResetValueFromParentDefault(
 		return false;
 
 	Allocation parentData = MECALLOC(GetTLScratch(), parentType->size);
-	parentType->setToDefaultsFn(parentData);
+	parentType->ConstructDefault(parentData);
 	void* defaultFieldData = (u8*)parentData.data + fieldOffset;
 	ME_MEMCPY(fieldData, defaultFieldData, field.size);
 	return true;
@@ -653,7 +653,7 @@ bool DrawPrimitiveValue(const meTypeDescriptor& type, u8* data, const meTypeDesc
 				if (elemType)
 				{
 					Allocation elementData = MECALLOC(GetTLScratch(), elemType->size);
-					if (elemType->setToDefaultsFn) elemType->setToDefaultsFn(elementData);
+					elemType->ConstructDefault(elementData);
 					type.pushElementFn(data, parentType, elementData);
 					drawCtx.changed = true;
 				}

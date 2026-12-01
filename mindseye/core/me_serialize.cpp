@@ -247,48 +247,6 @@ static void DeserializePrologue(const SerializationContext& ctx)
 	ME_ASSERT(!ctx.parentType);
 }
 
-static void SetToDefaultsWithTypeDescriptor(
-	const meTypeDescriptor& td,
-	void* data)
-{
-	if (!data)
-	{
-		return;
-	}
-	if (td.setToDefaultsFn)
-	{
-		td.setToDefaultsFn(data);
-		return;
-	}
-	if (td.thisType && TEST_BIT(td.flags, meTypeDescriptorFlag_ConstantArray))
-	{
-		u32 fixedCount = td.thisType->size ? td.size / td.thisType->size : 0;
-		for (u32 i = 0; i < fixedCount; i++)
-		{
-			SetToDefaultsWithTypeDescriptor(*td.thisType, (u8*)data + (td.thisType->size * i));
-		}
-		return;
-	}
-	if (td.thisType && !TEST_BIT(td.flags, meTypeDescriptorFlag_ConstantArray) && td.thisType->setToDefaultsFn)
-	{
-		td.thisType->setToDefaultsFn(data);
-	}
-}
-
-static void ResetFieldBeforeDeserialize(
-	const meTypeDescriptor& field,
-	void* data,
-	meAllocator* allocator,
-	const meTypeDescriptor* parentType)
-{
-	DestroyContext destroyCtx = {};
-	destroyCtx.data = data;
-	destroyCtx.allocator = allocator;
-	destroyCtx.parentType = parentType;
-	meTypeDescriptorDestroy(field, destroyCtx);
-	SetToDefaultsWithTypeDescriptor(field, data);
-}
-
 static bool ChunkDynArray(
 	const meTypeDescriptor& td,
 	meChunker& chunker,
@@ -322,9 +280,9 @@ static bool ChunkDynArray(
 	for (u32 i = 0; i < count; i++)
 	{
 		void* elemData = arr.data + ((u64)i * elemType.size);
-		if (chunker.IsReadMode() && elemType.setToDefaultsFn)
+		if (chunker.IsReadMode())
 		{
-			elemType.setToDefaultsFn(elemData);
+			elemType.ConstructDefault(elemData);
 		}
 		if (!chunker.Element(i))
 		{
@@ -427,7 +385,8 @@ static bool ChunkWithTypeDescriptor(
 				ME_ON_SCOPE_EXIT([&chunker]() { chunker.EndField(); });
 				if (resetPresentFieldsBeforeRead && isRead)
 				{
-					ResetFieldBeforeDeserialize(member.field, member.data, allocator, &td);
+					DestroyContext destroy = { .data = member.data, .allocator = allocator, .parentType = &td };
+					meTypeDescriptorDestroy(member.field, destroy);
 				}
 				return ChunkWithTypeDescriptor(member.field, chunker, member.data, allocator, &td, outResult, rootContext);
 			});
@@ -548,7 +507,7 @@ static bool DeserializeChunkedBlocking(SerializationContext& ctx)
 	}
 	if (!copiedParent && typeDesc.setToDefaultsFn)
 	{
-		typeDesc.setToDefaultsFn(ctx.outputData.data);
+		typeDesc.ConstructDefault(ctx.outputData.data);
 	}
 
 	meChunker chunker(ctx.mode, meChunker::Pass::Read, chunkerAllocator, ctx.sourceData);

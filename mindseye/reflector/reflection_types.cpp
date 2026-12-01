@@ -5,6 +5,38 @@
 #include "core/me_log.h"
 #include "core/containers/dynarray.h"
 
+void meTypeDescriptor::ConstructDefault(void* data) const
+{
+	if (!data || !size)
+		return;
+
+	if (setToDefaultsFn)
+	{
+		setToDefaultsFn(data);
+		return;
+	}
+
+	ME_MEMCLEAR(data, size);
+	if (thisType && TEST_BIT(flags, meTypeDescriptorFlag_ConstantArray))
+	{
+		meTypeDescriptorWalkElements(*this, data, [](const meTypeDescriptorMember& element) {
+			element.field.ConstructDefault(element.data);
+			return true;
+		});
+	}
+	else if (thisType && fields.size == 0 && size == thisType->size)
+	{
+		thisType->ConstructDefault(data);
+	}
+	else if (fields.size)
+	{
+		meTypeDescriptorWalkMembers(*this, data, [](const meTypeDescriptorMember& member) {
+			member.field.ConstructDefault(member.data);
+			return true;
+		}, false);
+	}
+}
+
 meTypeDescriptorRegistry& meTypeDescriptorGetRegistry()
 {
 	static meTypeDescriptorRegistry* registry = MENEW(GetDefaultAllocator(), meTypeDescriptorRegistry);
@@ -442,7 +474,7 @@ ME_REGISTER_STATIC_TYPE_DESCRIPTOR(wchar_t, TD_WCHAR_T);
 meTypeDescriptor TD_SPAN = { .name = STRING_LIT("span"), .flags = meTypeDescriptorFlag_ExternalPtr, .size = sizeof(meSpan), .align = alignof(meSpan), ME_SIZED_BUFFER_SERDE .equalsFn = &sizedBufferEquals, ME_SPAN_DESTROY ME_SPAN_DEEP_COPY };
 // NOTE: StringView isn't allowed be serialized - it doesn't own the data. Use String instead.
 meTypeDescriptor TD_STRINGVIEW = { .name = STRING_LIT("StringView"), .flags = meTypeDescriptorFlag_ExternalPtr, .size = sizeof(StringView), .align = alignof(StringView), ME_DISALLOWED_SERDE .equalsFn = &sizedBufferEquals };
-meTypeDescriptor TD_STRING = { .name = STRING_LIT("String"), .flags = meTypeDescriptorFlag_ExternalPtr, .size = sizeof(String), .align = alignof(String), ME_STRING_SERDE .equalsFn = &sizedBufferEquals, ME_STRING_DESTROY ME_STRING_DEEP_COPY };
+meTypeDescriptor TD_STRING = { .name = STRING_LIT("String"), .flags = meTypeDescriptorFlag_ExternalPtr, .size = sizeof(String), .align = alignof(String), ME_STRING_SERDE .equalsFn = &sizedBufferEquals, .setToDefaultsFn = &meTypeDescriptorSetToDefaults<String>, ME_STRING_DESTROY ME_STRING_DEEP_COPY };
 
 ME_REGISTER_STATIC_TYPE_DESCRIPTOR(meSpan, TD_SPAN);
 ME_REGISTER_STATIC_TYPE_DESCRIPTOR(StringView, TD_STRINGVIEW);
