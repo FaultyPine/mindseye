@@ -1543,8 +1543,8 @@ bool GenerateForwardDecls(
             }
             if (typeRefl.deepCopyFnName)
             {
-                // matches signature of DeepCopyFn
-                builder.AppendFormat("void " STRING_FMT "(const meTypeDescriptor& typeDescriptor, DeepCopyContext& ctx);\n", STRING_VAARGS(typeRefl.deepCopyFnName));
+                // matches signature of SerializerFn
+                builder.AppendFormat("bool " STRING_FMT "(const meTypeDescriptor& typeDescriptor, SerializationContext& ctx);\n", STRING_VAARGS(typeRefl.deepCopyFnName));
             }
             generatedAny = true;
         }

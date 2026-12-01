@@ -25,17 +25,18 @@ struct SerializationContext
 	// for templated types, identifies the descriptor with the template parameters
 	const meTypeDescriptor* parentType = {};
 	meChunker* chunker = nullptr;
-	// allocates serialized output or external data during deserialization
+	// allocates serialized output or owned data during deserialization and deep copy
 	meAllocator* allocator = {};
-	// object data during serialization, or the input buffer for deserialization
+	// object data during serialization and deep copy, or the input buffer for deserialization
 	meSpan sourceData = {};
 
 	// top-level source data and type for nested serializer callbacks
 	const SerializationContext* rootContext = nullptr;
 	meOwningSpan serializedData = {};
 
-	// preallocated object data and any external buffer allocated by the deserializer
+	// preallocated object data for deserialization or deep copy
 	meSpan outputData = {};
+	// external buffer allocated by the deserializer
 	meSpan outputDataExternal = {};
 	meSerializeResult* outResult = nullptr;
 };
@@ -87,16 +88,6 @@ struct DestroyContext
 };
 
 typedef void (*DestroyFn)(const meTypeDescriptor& td, DestroyContext& ctx);
-
-struct DeepCopyContext
-{
-	const void* srcData = nullptr;
-	meSpan outputData = {};
-	meAllocator* allocator = nullptr;
-	const meTypeDescriptor* parentType = nullptr;
-};
-
-typedef void (*DeepCopyFn)(const meTypeDescriptor& td, DeepCopyContext& ctx);
 
 // Opaque key that identifies an element within a container.
 // index for arrays, hash/id for maps, etc
@@ -155,7 +146,7 @@ struct meTypeDescriptor
     // invoke default constructor on an arbitrary buffer
     SetToDefaults setToDefaultsFn = nullptr;
 	DestroyFn destroyFn = nullptr;
-	DeepCopyFn deepCopyFn = nullptr;
+	SerializerFn deepCopyFn = nullptr;
     // if this is valid, that implies this type is an iterable container
     meTypeIterateContentFn iterateContentFn = nullptr;
     meTypePushElementFn pushElementFn = nullptr;
@@ -370,8 +361,8 @@ bool deserializationDisallowed(const meTypeDescriptor&, SerializationContext& ct
 bool sizedBufferEquals(const meTypeDescriptor& td, const void* a, const void* b);
 void sizedBufferDestroy(const meTypeDescriptor& td, DestroyContext& ctx);
 void stringDestroy(const meTypeDescriptor& td, DestroyContext& ctx);
-void sizedBufferDeepCopy(const meTypeDescriptor& td, DeepCopyContext& ctx);
-void stringDeepCopy(const meTypeDescriptor& td, DeepCopyContext& ctx);
+bool sizedBufferDeepCopy(const meTypeDescriptor& td, SerializationContext& ctx);
+bool stringDeepCopy(const meTypeDescriptor& td, SerializationContext& ctx);
 
 // Returns true if two buffers are semantically equal as this reflected type.
 // parentType is used for templated types.
@@ -392,14 +383,14 @@ void meTypeDescriptorDestroyFields(
 	DestroyContext& ctx);
 
 // Deep-copies a reflected type, allocating owned backing data through ctx.allocator.
-void meTypeDescriptorDeepCopy(
+bool meTypeDescriptorDeepCopy(
 	const meTypeDescriptor& typeDesc,
-	DeepCopyContext& ctx);
+	SerializationContext& ctx);
 
 // Same as meTypeDescriptorDeepCopy, but skips typeDesc.deepCopyFn.
-void meTypeDescriptorDeepCopyFields(
+bool meTypeDescriptorDeepCopyFields(
 	const meTypeDescriptor& typeDesc,
-	DeepCopyContext& ctx);
+	SerializationContext& ctx);
 
 // NOTE: there are static maps mapping between reflected types and their type descriptors
 // in me_reflector.cpp
@@ -443,17 +434,17 @@ void meTypeDescriptorGeneratedDestroy(
 }
 
 template <typename T>
-void meTypeDescriptorGeneratedDeepCopy(
+bool meTypeDescriptorGeneratedDeepCopy(
 	const meTypeDescriptor& td,
-	DeepCopyContext& ctx)
+	SerializationContext& ctx)
 {
 	static_assert(
 		std::is_trivially_copyable_v<T> || std::is_copy_constructible_v<T>,
 		"Reflected type must be trivially copyable, copy constructible, or provide a custom DeepCopy function.");
 
-	if (!ctx.srcData || !ctx.outputData.data)
+	if (!ctx.sourceData.data || !ctx.outputData.data)
 	{
-		return;
+		return false;
 	}
 	ME_ASSERT(ctx.outputData.size == td.size);
 
@@ -461,13 +452,13 @@ void meTypeDescriptorGeneratedDeepCopy(
 	{
 		if (td.fields.size == 0)
 		{
-			new (ctx.outputData.data) T(*(const T*)ctx.srcData);
-			return;
+			new (ctx.outputData.data) T(*(const T*)ctx.sourceData.data);
+			return true;
 		}
 	}
 
 	// Reflected fields remain the source of truth for owned child data such as DynArray.
-	meTypeDescriptorDeepCopyFields(td, ctx);
+	return meTypeDescriptorDeepCopyFields(td, ctx);
 }
 
 template <typename T>

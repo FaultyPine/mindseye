@@ -218,12 +218,11 @@ static bool DeepCopyParentAssetIfNeeded(
 	}
 
     ScopedAssetOpaqueLockR parentData(*parentAsset);
-	DeepCopyContext copyCtx = {};
-	copyCtx.srcData = parentData.Get().get();
+	SerializationContext copyCtx = {};
+	copyCtx.sourceData = meSpan(parentData.Get().get(), typeDesc.size);
 	copyCtx.outputData = ctx.outputData;
 	copyCtx.allocator = ctx.allocator;
-	meTypeDescriptorDeepCopy(typeDesc, copyCtx);
-	return true;
+	return meTypeDescriptorDeepCopy(typeDesc, copyCtx);
 }
 
 static void SerializePrologue(const SerializationContext& ctx)
