@@ -291,3 +291,23 @@ void meRegisterGeneratedJobs(meJobRegistry& registry)
 }
 
 ```
+
+
+# Assets as entities
+Most engines treat an asset like a Material as a separate concept from an ingame "entity"
+But what if *everything* was ECS?
+Like typical ecs engine setup is: Entity belonging to a world, which has a "renderable" component, which stores a reference to a mesh asset id which itself has a material asset id
+What if the ecs entity in the world had a renderable component which itself stored an entity which has a "mesh" component and that stores an entity which itself has a material component....
+separate registry for the asset entities?
+we'll have a "parent" component for real in-world entities, which could be reused for assets too? So a texture entity has a texture component & it's parent entity is (often) a material entity
+I think this could have a number of benefits. It's a nice fit for a renderer to be able to batch resources. 
+The composability of ecs means we could do things like: player waters a grass tile, so the tile entity gets a "wet" component added. Renderer can easily pick that up by looking at a material/renderable's parent entity, and checking for that component. Or, a "sticky" component could get added to particular texture entities, and when the player steps on any object whose texture has that component, they slow down. So you don't even have to tag each object as sticky, you tag the texture and it applies everywhere.
+
+
+# Snaphots
+everything in the engine uses relative pointers
+any non-serializable data like OS handles must be owned by explicitly "external" systems
+engine stores enough data so the external system can recreate that resource on demand.
+Example: engine stores a texture asset by the asset id. the rendering system is in charge of managing the gpu buffer/handle for that asset, and if the engine requests a texture the rendering system doesn't have, it must be able to "create" it right then.
+With this, we could snapshot the engine "world", and generally treat the game as a black box that can be saved/loaded/transferred/inspected
+Generally, the amount of mutable data a game needs isn't that much. So we might even be able to keep a small ringbuffer of a couple engine "states", and after each frame save the state into the ring buffer. Then on an async thread we (delta) compress and pop the oldest state to disk giving us a replay of the game.
