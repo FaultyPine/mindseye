@@ -27,6 +27,8 @@ static bool WriteGeneratedFile(const char* path, const char* data, size_t size)
 {
     generatedOutputs.emplace_back(path);
 
+    // my OS funcs aren't up to snuff, and im generally moving in the direction of reducing this reflector's dependencies on the engine headers
+    // so this is an intentional decision to use crt stuff here
     FILE* input = fopen(path, "rb");
     if (input)
     {
@@ -447,7 +449,7 @@ bool DoesDeclarationHaveReflectionAnnotation(
         return false;
     }
     u32 result = clang_visitChildren(typeDecl, +[](CXCursor cr, CXCursor parent, CXClientData clientData)
-                                               {
+    {
 		CXCursorKind kind = clang_getCursorKind(cr);
 		switch (kind)
 		{
@@ -464,8 +466,8 @@ bool DoesDeclarationHaveReflectionAnnotation(
 			break;
 			default: break;
 		}
-		return CXChildVisit_Continue; },
-                                     &ctx);
+		return CXChildVisit_Continue; 
+    }, &ctx);
     bool foundReflectionAnnotation = result != 0;
     return foundReflectionAnnotation;
 }
@@ -740,7 +742,8 @@ void OnFindInterestingDecl(CXCursor cr, CXCursor parent, CXClientData clientData
             return;
         StringView macroContents = ParseReflectionMacroContent(parent, *ctx.tu);
         DynArrayPush(ctx.annotatedDecls, parent);
-        if (ParseReflectionMacroOp(macroContents) == STRING_LIT("CompileRun"))
+        StringView macroOp = ParseReflectionMacroOp(macroContents);
+        if (macroOp == STRING_LIT("CompileRun"))
         {
             if (parent.kind != CXCursor_FunctionDecl)
             {
@@ -932,7 +935,7 @@ int main(int argc, char *argv[])
         return 1;
     }
     StringView compileCmdsDatabaseFilePath = StringFromCString(argv[1]);
-    //LOG_INFO(Reflector, "[Mindseye Reflector] Reflecting {}", LogSV(compileCmdsDatabaseFilePath));
+    //LOG_INFO(Reflector, "Reflecting {}", LogSV(compileCmdsDatabaseFilePath));
     const char *projectRootDir = argv[2];
     const char *headerOutputFolder = argv[3];
 
@@ -1084,7 +1087,7 @@ void GeneratedReflectionHeaders(
     {
         numProcessedFiles += ProcessReflectedFile(fileReflection, headerOutputFolder, ctx) ? 1 : 0;
     }
-    LOG_INFO(Reflector, "[Mindseye Reflector] processed {} reflected files, changed {} outputs", numProcessedFiles, changedOutputs);
+    LOG_INFO(Reflector, "processed {} reflected files, changed {} outputs", numProcessedFiles, changedOutputs);
 }
 
 String SanitizeAndCopyTypeDescriptorName(
@@ -1851,6 +1854,22 @@ void RunCompileRunStageForDecl(
     runCtx.translationUnit = *ctx.tu;
     runCtx.stage = stage;
     runCtx.cursor = decl;
+    runCtx.allocator = ctx.allocator;
+    runCtx.emitFile = [&ctx](StringView filename, StringView content)
+    {
+        meFsNormalizePathSeperators(filename);
+        if (FindInString(filename, STRING_LIT(":")) != -1)
+        {
+            LOG_ERROR(Reflector, "CompileRun output requires a plain path like Some/Folder/File.txt");
+        }
+        StringView destPath = StringFormatTmp(STRING_FMT "/" STRING_FMT, STRING_VAARGS(ctx.headerOutputFolder), STRING_VAARGS(filename));
+        return WriteGeneratedFile(destPath.cstr(), content.data, content.len);
+    };
+    runCtx.reportError = +[](const char* message)
+    {
+        LOG_ERROR(Reflector, "CompileRun: {}", message);
+        outputFailed = true;
+    };
     if (stage == meCompileRunStage_VisitDecl)
     {
         runCtx.macroContent = ParseReflectionMacroContent(decl, *ctx.tu);
@@ -1882,7 +1901,7 @@ bool RunCompileRunDecls(ClangParsingContext& ctx)
     LLVMInitializeX86AsmPrinter();
     LLVMInitializeX86AsmParser();
 
-    //LOG_INFO(Reflector, "[Mindseye Reflector] running {} compile-run function(s)", numCompileRunDecls);
+    LOG_INFO(Reflector, "running {} compile-time function(s)", numCompileRunDecls);
     std::unique_ptr<clang::Interpreter> interpreter;
     std::vector<CompileRunEntryFn> entryFns;
     if (!CreateCompileRunInterpreter(ctx, interpreter, entryFns))

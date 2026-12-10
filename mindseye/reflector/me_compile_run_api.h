@@ -49,4 +49,8 @@ struct meCompileRunContext
     StringView reflectOp = {};
     StringView macroContent = {};
     const char* sourceFile = nullptr;
+
+    meAllocator* allocator = nullptr;
+    std::function<bool(StringView filename, StringView content)> emitFile = {};
+    std::function<void(const char* message)> reportError = {};
 };

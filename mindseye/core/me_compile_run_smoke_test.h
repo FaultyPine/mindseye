@@ -75,7 +75,7 @@ MEREFLECT(CompileRun) void meCompileRunSmokeTest2(meCompileRunContext* ctx)
     }
     else if (ctx->stage == meCompileRunStage_Finalize)
     {
-        LOG_INFO(Default, "[CompileRun] Found {} reflected meAsset type(s)", numMeAssetTypes);
+        //LOG_INFO(Default, "[CompileRun] Found {} reflected meAsset type(s)", numMeAssetTypes);
     }
 }
 
