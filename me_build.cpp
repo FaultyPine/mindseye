@@ -27,7 +27,7 @@ int main(int argc, char** argv)
         const char* option = argv[i];
         if (equal(option, "clean"))
         {
-            for (const char* folder : Strings{"build", "mindseye/generatedtypes", "mindseye/shaders/generated"})
+            for (const char* folder : Strings{"build", "mindseye/generatedtypes", "mindseye/shaders/generated", "mindseye/reflector/build"})
             {
                 if (nob_file_exists(folder) && !nob_delete_dir(fullPath(folder)))
                 {
@@ -152,7 +152,7 @@ int main(int argc, char** argv)
         runtime.add(fullPath(dest));
     };
     const char* clangDir = fullPath("tools/clang");
-    const char* libclang = fullPath("mindseye/reflector/libclang.dll");
+    const char* libclang = fullPath("mindseye/reflector/build/libclang.dll");
     copy("tools/clang/bin/libclang.dll", libclang);
     copy("mindseye/external/vulkan_lib/Lib/vulkan-1.dll", "build/vulkan-1.dll");
     copy("mindseye/external/ktx/bin/ktx.dll", "build/ktx.dll");
@@ -210,8 +210,8 @@ int main(int argc, char** argv)
         {
             libraries.add(nob_temp_sprintf("%s/lib/%s", clangDir, library));
         }
-        const char* executable = fullPath("mindseye/reflector/me_reflector.exe");
-        out.link(executable, libraries, objects, {fullPath("mindseye/reflector/me_reflector.pdb")});
+        const char* executable = fullPath("mindseye/reflector/build/me_reflector.exe");
+        out.link(executable, libraries, objects, {fullPath("mindseye/reflector/build/me_reflector.pdb")});
         // ================ Reflection generation ======================
         Strings inputs = {executable, fullPath("build/reflection.flags"), fullPath("build/reflection.inputs")};
         Nob_String_Builder headerList = {};

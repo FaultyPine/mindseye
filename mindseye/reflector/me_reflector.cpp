@@ -947,15 +947,6 @@ int main(int argc, char *argv[])
         return 1;
     }
 
-    const char *reflectorHeaderFilename = "Reflector.h";
-    DynArray<char> reflectorFilePath = DynArrayCreate<char>(&reflectorArena, 50);
-    StringView exePath = meOSGetExeFileFolder();
-    // we expect Reflector.h to be next to the reflector executable
-    DynArrayPush(reflectorFilePath, exePath.data, exePath.len);
-    if (exePath[exePath.len - 1] != '\\' && exePath[exePath.len - 1] != '/')
-        DynArrayPush(reflectorFilePath, '/');
-    DynArrayPush(reflectorFilePath, (char *)reflectorHeaderFilename, CStringLength(reflectorHeaderFilename));
-    DynArrayPush(reflectorFilePath, '\0');
     auto idx = clang_createIndex(0, 0);
     u32 clangOptions = CXTranslationUnit_KeepGoing
         //| CXTranslationUnit_SingleFileParse
@@ -964,6 +955,7 @@ int main(int argc, char *argv[])
     DynArray<const char *> clangArgs = DynArrayCreate<const char *>(&reflectorArena, 20);
     String absProjectRootPath = meOSResolveRelativeToAbsPath(&reflectorArena, StringFromCString(projectRootDir));
     meFsNormalizePathSeperators(absProjectRootPath);
+    StringView reflectorFilePath = StringFormatNew(&reflectorArena, "%s/reflector/Reflector.h", absProjectRootPath.cstr());
     StringView clangIncludePath = StringFormatNew(&reflectorArena, "-I%s/../tools/clang/include", absProjectRootPath.cstr());
     DynArrayPush(clangArgs, clangIncludePath.cstr());
 
@@ -999,7 +991,7 @@ int main(int argc, char *argv[])
     CXTranslationUnit tu = nullptr;
     CXErrorCode result = CXError_Failure;
     {
-        result = clang_parseTranslationUnit2(idx, reflectorFilePath, clangArgs, DynArrayGetSize(clangArgs), 0, 0, clangOptions, &tu);
+        result = clang_parseTranslationUnit2(idx, reflectorFilePath.cstr(), clangArgs, DynArrayGetSize(clangArgs), 0, 0, clangOptions, &tu);
     }
     ClangParsingContext &ctx = ClangParsingContext::GetSingleInstance();
     ctx.tu = &tu;
@@ -1039,7 +1031,7 @@ int main(int argc, char *argv[])
         switch (result)
         {
         case CXError_Failure:
-            LOG_ERROR(Reflector, "Clang Unknown failure");
+            LOG_ERROR(Reflector, "Clang failed to parse {}", reflectorFilePath.cstr());
             break;
 
         case CXError_Crashed:

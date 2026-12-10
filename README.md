@@ -14,7 +14,9 @@ run `build.bat`
 
 ### Current focus
 asset system:
-- BOOKMARK: need binary child files, so a mesh editor masset can have the actual mesh data seperate from the editor data
+- BOOKMARK: isset fields populated in binary serialization
+    - then template asset inheritance works in binary ser mode too
+- need binary child files
     - where to put child files
         - inside resource/asset folder by default, overridable (if you want to move it up a level, to make it shared across multiple projects)
         - binary child files will be content-addressed, or UUID? either way, needs deduplication.

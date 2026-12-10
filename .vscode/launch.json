@@ -21,7 +21,7 @@
             "name": "reflector",
             "type": "cppvsdbg",
             "request": "launch",
-            "program": "${workspaceFolder}\\mindseye\\reflector\\me_reflector.exe",
+            "program": "${workspaceFolder}\\mindseye\\reflector\\build\\me_reflector.exe",
             "args": ["${workspaceFolder}/build/compile_commands_mindseye.txt", "${workspaceFolder}/mindseye", "${workspaceFolder}/mindseye/generatedtypes"],
             "stopAtEntry": false,
             //"preLaunchTask": "build_all",
