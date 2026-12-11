@@ -197,7 +197,7 @@ static void InitializeEngineConfig(EngineContext* engine)
 		deserializeCtx.mode = meSerializationMode_Text;
 		deserializeCtx.typeDesc = &TD_MEUSERCONFIG;
 		deserializeCtx.allocator = &engine->engineArena;
-		deserializeCtx.outputData = SPAN_FROM(engine->userConfig);
+		deserializeCtx.dest = SPAN_FROM(engine->userConfig);
 		deserializeCtx.outResult = &result;
 		DeserializeFromFileBlocking(userProjectConfigPath, deserializeCtx);
         if (result.result != meSerializeResult::ResultType::SER_SUCCESS)
@@ -213,7 +213,7 @@ static void InitializeEngineConfig(EngineContext* engine)
 		deserializeCtx.mode = meSerializationMode_Text;
 		deserializeCtx.typeDesc = &TD_MEAPPCONFIG;
 		deserializeCtx.allocator = &engine->engineArena;
-		deserializeCtx.outputData = SPAN_FROM(engine->appConfig);
+		deserializeCtx.dest = SPAN_FROM(engine->appConfig);
 		deserializeCtx.outResult = &result;
 		DeserializeFromFileBlocking(userAppConfigPathAbs, deserializeCtx);
         if (result.result != meSerializeResult::ResultType::SER_SUCCESS)

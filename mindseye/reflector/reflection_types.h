@@ -21,24 +21,25 @@ enum meSerializationMode
 struct SerializationContext
 {
 	meSerializationMode mode = (meSerializationMode)-1;
+	// the object at the entry point
 	const meTypeDescriptor* typeDesc = nullptr;
-	// for templated types, identifies the descriptor with the template parameters
-	const meTypeDescriptor* parentType = {};
-	meChunker* chunker = nullptr;
 	// allocates serialized output or owned data during deserialization and deep copy
-	meAllocator* allocator = {};
+    meAllocator* allocator = nullptr;
+
 	// object data during serialization and deep copy, or the input buffer for deserialization
-	meSpan sourceData = {};
+	meSpan source = {};
+	// Leave empty for SerializeBlocking, which allocates with allocator.
+	// Fill this in for deserialization and deep copy
+	meSpan dest = {};
 
-	// top-level source data and type for nested serializer callbacks
-	const SerializationContext* rootContext = nullptr;
-	meOwningSpan serializedData = {};
-
-	// preallocated object data for deserialization or deep copy
-	meSpan outputData = {};
-	// external buffer allocated by the deserializer
-	meSpan outputDataExternal = {};
+	// Deserialization status and input hash. Asset loaders also supply the owner MAID here.
 	meSerializeResult* outResult = nullptr;
+
+	// for templated types, identifies the descriptor with the template parameters
+	const meTypeDescriptor* parentType = nullptr;
+	meChunker* chunker = nullptr;
+	// top-level source data and type since we record asset dependencies and other runtime-discovered metadata
+	const SerializationContext* rootContext = nullptr;
 };
 
 struct EditorRenderContext
@@ -447,17 +448,17 @@ bool meTypeDescriptorGeneratedDeepCopy(
 		std::is_trivially_copyable_v<T> || std::is_copy_constructible_v<T>,
 		"Reflected type must be trivially copyable, copy constructible, or provide a custom DeepCopy function.");
 
-	if (!ctx.sourceData.data || !ctx.outputData.data)
+	if (!ctx.source.data || !ctx.dest.data)
 	{
 		return false;
 	}
-	ME_ASSERT(ctx.outputData.size == td.size);
+	ME_ASSERT(ctx.dest.size == td.size);
 
 	if constexpr (std::is_copy_constructible_v<T> && !std::is_trivially_copyable_v<T>)
 	{
 		if (td.fields.size == 0)
 		{
-			new (ctx.outputData.data) T(*(const T*)ctx.sourceData.data);
+			new (ctx.dest.data) T(*(const T*)ctx.source.data);
 			return true;
 		}
 	}

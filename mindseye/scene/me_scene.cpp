@@ -88,8 +88,8 @@ void meSceneManager::CopyToRenderInput(meScene& outScene, meAllocator* frameAllo
 	// copy the "current"? scene to the given scene for the renderer to use as its readonly copy. This will become complex later...
     ME_ASSERT(frameAllocator);
     SerializationContext copyCtx = {};
-    copyCtx.sourceData = SPAN_FROM(CurrentScene());
-    copyCtx.outputData = meSpan(&outScene, sizeof(outScene));
+    copyCtx.source = SPAN_FROM(CurrentScene());
+    copyCtx.dest = meSpan(&outScene, sizeof(outScene));
     copyCtx.allocator = frameAllocator;
     bool copied = meTypeDescriptorDeepCopy(TD_MESCENE, copyCtx);
     ME_ASSERT(copied);

@@ -219,8 +219,8 @@ static bool DeepCopyParentAssetIfNeeded(
 
     ScopedAssetOpaqueLockR parentData(*parentAsset);
 	SerializationContext copyCtx = {};
-	copyCtx.sourceData = meSpan(parentData.Get().get(), typeDesc.size);
-	copyCtx.outputData = ctx.outputData;
+	copyCtx.source = meSpan(parentData.Get().get(), typeDesc.size);
+	copyCtx.dest = ctx.dest;
 	copyCtx.allocator = ctx.allocator;
 	return meTypeDescriptorDeepCopy(typeDesc, copyCtx);
 }
@@ -229,9 +229,9 @@ static void SerializePrologue(const SerializationContext& ctx)
 {
 	ME_ASSERT(ctx.typeDesc);
 	ME_ASSERT(ctx.allocator);
-	ME_ASSERT(ctx.sourceData.data);
-	ME_ASSERT(ctx.sourceData.size == ctx.typeDesc->size);
-	ME_ASSERT(!ctx.serializedData);
+	ME_ASSERT(ctx.source.data);
+	ME_ASSERT(ctx.source.size == ctx.typeDesc->size);
+	ME_ASSERT(!ctx.dest);
 	ME_ASSERT(!ctx.chunker);
 	ME_ASSERT(!ctx.parentType);
 }
@@ -240,9 +240,9 @@ static void DeserializePrologue(const SerializationContext& ctx)
 {
 	ME_ASSERT(ctx.typeDesc);
 	ME_ASSERT(ctx.outResult);
-	ME_ASSERT(ctx.sourceData.data);
-	ME_ASSERT(ctx.outputData.data);
-	ME_ASSERT(ctx.outputData.size == ctx.typeDesc->size);
+	ME_ASSERT(ctx.source.data);
+	ME_ASSERT(ctx.dest.data);
+	ME_ASSERT(ctx.dest.size == ctx.typeDesc->size);
 	ME_ASSERT(!ctx.chunker);
 	ME_ASSERT(!ctx.parentType);
 }
@@ -324,12 +324,12 @@ static bool ChunkWithTypeDescriptor(
 		ctx.parentType = parentType ? parentType : &td;
 		if (isRead)
 		{
-			ctx.outputData = meSpan(data, td.size);
+			ctx.dest = meSpan(data, td.size);
 			ctx.outResult = outResult;
 		}
 		else
 		{
-			ctx.sourceData = meSpan(data, td.size);
+			ctx.source = meSpan(data, td.size);
 			ctx.rootContext = rootContext;
 		}
 		return callback(td, ctx);
@@ -419,31 +419,27 @@ static bool TryReadSerializedHeaderField(
     return success;
 }
 
-static bool SerializeChunkerPass(
+static u64 SerializeChunkerPass(
 	SerializationContext& ctx,
 	meChunker::Pass mode,
 	bool resetDependencies)
 {
 	const meTypeDescriptor& typeDesc = *ctx.typeDesc;
-	if (!PrepareSerializedHeaderInAssetData(typeDesc, ctx.sourceData, resetDependencies))
+	if (!PrepareSerializedHeaderInAssetData(typeDesc, ctx.source, resetDependencies))
 	{
-		return false;
+		return 0;
 	}
-	meChunker chunker(ctx.mode, mode, ctx.allocator, ctx.serializedData);
-	if (!ChunkWithTypeDescriptor(typeDesc, chunker, ctx.sourceData.data, ctx.allocator, nullptr, nullptr, &ctx))
+	meChunker chunker(ctx.mode, mode, ctx.allocator, ctx.dest);
+	if (!ChunkWithTypeDescriptor(typeDesc, chunker, ctx.source.data, ctx.allocator, nullptr, nullptr, &ctx))
 	{
-		return false;
+		return 0;
 	}
-	if (!chunker.IsValid())
+	if (!chunker.IsValid() || (mode == meChunker::Pass::Write && !chunker.IsWriteMode()))
 	{
-		return false;
+		return 0;
 	}
-	if (mode == meChunker::Pass::Write && !chunker.IsWriteMode())
-	{
-		return false;
-	}
-	ctx.serializedData = chunker.Finalize(ctx.allocator);
-	return true;
+    meOwningSpan finalizedBuffer = chunker.Finalize(ctx.allocator);
+	return finalizedBuffer.size;
 }
 
 static meSerializeResult SerializeChunkedBlocking(SerializationContext& ctx)
@@ -454,20 +450,21 @@ static meSerializeResult SerializeChunkedBlocking(SerializationContext& ctx)
     // TODO: serialize an offset pointer for the dependencies list in the header and then fill in the actual dependencies later so we don't need to do this twice.
 	if (!SerializeChunkerPass(ctx, meChunker::Pass::Measure, true))
 	{
-		return meSerializeResult::SER_FAILURE;
+        return meSerializeResult::SER_FAILURE;
 	}
-	ctx.serializedData = {};
-	if (!SerializeChunkerPass(ctx, meChunker::Pass::Measure, false) || ctx.serializedData.size == 0)
+    u64 measuredSize = SerializeChunkerPass(ctx, meChunker::Pass::Measure, false);
+	if (measuredSize == 0)
 	{
 		return meSerializeResult::SER_FAILURE;
 	}
-	u64 measuredSize = ctx.serializedData.size;
-	ctx.serializedData = MEALLOC(ctx.allocator, measuredSize);
-	if (!SerializeChunkerPass(ctx, meChunker::Pass::Write, false))
+	ctx.dest = MEALLOC(ctx.allocator, measuredSize);
+	if (!ctx.dest || SerializeChunkerPass(ctx, meChunker::Pass::Write, false) != measuredSize)
 	{
+		MEFREE(ctx.allocator, ctx.dest.data);
+		ctx.dest = {};
 		return meSerializeResult::SER_FAILURE;
 	}
-	ME_ASSERT(ctx.serializedData.size == measuredSize);
+	ctx.dest.size = measuredSize;
 	return meSerializeResult::SER_SUCCESS;
 }
 
@@ -476,16 +473,16 @@ static bool DeserializeChunkedBlocking(SerializationContext& ctx)
 	const meTypeDescriptor& typeDesc = *ctx.typeDesc;
 	meSerializeResult& outResult = *ctx.outResult;
 	outResult.result = meSerializeResult::SER_FAILURE;
-	ME_ASSERT(ctx.outputData.size == typeDesc.size);
+	ME_ASSERT(ctx.dest.size == typeDesc.size);
 
 	meAllocator* chunkerAllocator = ctx.allocator ? ctx.allocator : GetTLScratch();
 	meSerializedHeader header = {};
 	bool typeHasSerializedHeader = TypeHasSerializedHeader(typeDesc);
-	bool sourceCanContainHeader = ctx.mode == meSerializationMode_Text || SerializedBufferStartsWithBinaryHeader(ctx.sourceData);
+	bool sourceCanContainHeader = ctx.mode == meSerializationMode_Text || SerializedBufferStartsWithBinaryHeader(ctx.source);
 	bool sourceHasSerializedHeader = false;
 	if (sourceCanContainHeader)
 	{
-		sourceHasSerializedHeader = TryReadSerializedHeaderField(ctx.mode, ctx.sourceData, chunkerAllocator, header);
+		sourceHasSerializedHeader = TryReadSerializedHeaderField(ctx.mode, ctx.source, chunkerAllocator, header);
 		if (sourceHasSerializedHeader && !ValidateSerializedHeader(header, typeDesc, outResult))
 		{
 			return false;
@@ -507,14 +504,14 @@ static bool DeserializeChunkedBlocking(SerializationContext& ctx)
 	}
 	if (!copiedParent && typeDesc.setToDefaultsFn)
 	{
-		typeDesc.ConstructDefault(ctx.outputData.data);
+		typeDesc.ConstructDefault(ctx.dest.data);
 	}
 
-	meChunker chunker(ctx.mode, meChunker::Pass::Read, chunkerAllocator, ctx.sourceData);
+	meChunker chunker(ctx.mode, meChunker::Pass::Read, chunkerAllocator, ctx.source);
 	bool ok = chunker.IsValid() &&
-		ChunkWithTypeDescriptor(typeDesc, chunker, ctx.outputData.data, ctx.allocator, nullptr, &outResult, nullptr, copiedParent) &&
+		ChunkWithTypeDescriptor(typeDesc, chunker, ctx.dest.data, ctx.allocator, nullptr, &outResult, nullptr, copiedParent) &&
 		chunker.IsReadMode();
-	outResult.serializedUniqueIdentifier = HashBytesL((u8*)ctx.sourceData.data, ctx.sourceData.size);
+	outResult.serializedUniqueIdentifier = HashBytesL((u8*)ctx.source.data, ctx.source.size);
 	if (ok)
 	{
 		outResult.result = meSerializeResult::SER_SUCCESS;
@@ -527,7 +524,7 @@ bool sizedBufferSerializer(
 	SerializationContext& ctx)
 {
 	ME_ASSERT(ctx.chunker);
-	meSpan& span = *(meSpan*)ctx.sourceData.data;
+	meSpan& span = *(meSpan*)ctx.source.data;
 	ctx.chunker->DoBytes(span);
 	return true;
 }
@@ -536,7 +533,7 @@ bool sizedBufferDeserializer(
 	const meTypeDescriptor& typedescriptor,
 	SerializationContext& ctx)
 {
-	meSpan* outputSpan = (meSpan*)ctx.outputData.data;
+	meSpan* outputSpan = (meSpan*)ctx.dest.data;
 	ME_ASSERT(ctx.chunker);
 	if (ctx.chunker->IsReadMode() && outputSpan->data)
 	{
@@ -545,7 +542,6 @@ bool sizedBufferDeserializer(
 		*outputSpan = {};
 	}
 	ctx.chunker->DoBytes(*outputSpan, ctx.allocator);
-	ctx.outputDataExternal = *outputSpan;
 	return true;
 }
 
@@ -558,7 +554,7 @@ bool stringSerializer(
 	const meTypeDescriptor& typedescriptor,
 	SerializationContext& ctx)
 {
-	String& str = *(String*)ctx.sourceData.data;
+	String& str = *(String*)ctx.source.data;
 	ME_ASSERT(ctx.chunker);
 	ctx.chunker->DoString(str);
 	return true;
@@ -569,11 +565,9 @@ bool stringDeserializer(
 	SerializationContext& ctx)
 {
 	meAllocator* allocator = meStringDeserializerAllocatorOrDefault(ctx);
-	String* ownedStr = (String*)ctx.outputData.data;
+	String* ownedStr = (String*)ctx.dest.data;
 	ME_ASSERT(ctx.chunker);
 	ctx.chunker->DoString(*ownedStr, allocator);
-	ctx.outputDataExternal = meSpan(ownedStr->data, ownedStr->len);
-	ctx.outputData = meSpan(ownedStr, sizeof(String));
 	return true;
 }
 
@@ -631,7 +625,7 @@ bool primitiveSerializer(
 	SerializationContext& ctx)
 {
 	ME_ASSERT(ctx.chunker);
-	return ChunkPrimitiveWithTypeDescriptor(td, *ctx.chunker, ctx.sourceData.data);
+	return ChunkPrimitiveWithTypeDescriptor(td, *ctx.chunker, ctx.source.data);
 }
 
 bool primitiveDeserializer(
@@ -639,7 +633,7 @@ bool primitiveDeserializer(
 	SerializationContext& ctx)
 {
 	ME_ASSERT(ctx.chunker);
-	return ChunkPrimitiveWithTypeDescriptor(td, *ctx.chunker, ctx.outputData.data);
+	return ChunkPrimitiveWithTypeDescriptor(td, *ctx.chunker, ctx.dest.data);
 }
 
 bool serializationDisallowed(
@@ -674,7 +668,7 @@ void DeserializeFromFileBlocking(
     tempFileContent = MEALLOC(GetTLScratch(), meOSGetFileSize(file));
     meOSReadFileContents(file, tempFileContent, tempFileContent.size);
 
-	ctx.sourceData = tempFileContent;
+	ctx.source = tempFileContent;
 	DeserializeBlocking(ctx);
 	// TODO: could/should be replaced with timestamp
 	if (ctx.outResult)
@@ -709,7 +703,7 @@ bool DynArraySerializerToStringFn(
 	// DynArray is templated, and so requires the parent type to understand the template args, see comment in meTypeDescriptor struct
 	ME_ASSERT(parentType);
 	ME_ASSERT(ctx.chunker);
-	return ChunkDynArray(typeDescriptor, *ctx.chunker, ctx.sourceData.data, ctx.allocator, parentType, nullptr, ctx.rootContext);
+	return ChunkDynArray(typeDescriptor, *ctx.chunker, ctx.source.data, ctx.allocator, parentType, nullptr, ctx.rootContext);
 }
 
 bool DynArrayDeserializerFromStringFn(
@@ -720,7 +714,7 @@ bool DynArrayDeserializerFromStringFn(
 	// DynArray is templated, and so requires the parent type to understand the template args, see comment in meTypeDescriptor struct
 	ME_ASSERT(parentType);
 	ME_ASSERT(ctx.chunker);
-	return ChunkDynArray(typeDescriptor, *ctx.chunker, ctx.outputData.data, ctx.allocator, parentType, ctx.outResult);
+	return ChunkDynArray(typeDescriptor, *ctx.chunker, ctx.dest.data, ctx.allocator, parentType, ctx.outResult);
 }
 
 static void AddAssetDependency(DynArray<MAID>* dependencies, MAID maid, meAllocator* allocator)
@@ -745,13 +739,13 @@ static void AddAssetDependency(DynArray<MAID>* dependencies, MAID maid, meAlloca
 
 bool meAssetSerializerFn(const meTypeDescriptor&, SerializationContext& ctx)
 {
-	const meAsset* asset = (const meAsset*)ctx.sourceData.data;
+	const meAsset* asset = (const meAsset*)ctx.source.data;
 	ME_ASSERT(ctx.chunker);
 	ME_ASSERT(ctx.rootContext);
 
 	MAID assetId = asset->id;
 	const SerializationContext& root = *ctx.rootContext;
-	meSerializedHeader* serializedHeader = meSerializeTryGetSerializedHeader(*root.typeDesc, root.sourceData);
+	meSerializedHeader* serializedHeader = meSerializeTryGetSerializedHeader(*root.typeDesc, root.source);
 	if (!serializedHeader)
 	{
 		return false;
@@ -762,7 +756,7 @@ bool meAssetSerializerFn(const meTypeDescriptor&, SerializationContext& ctx)
 
 bool meAssetDeserializerFn(const meTypeDescriptor& td, SerializationContext& ctx)
 {
-    meAsset* outAsset = (meAsset*)ctx.outputData.data;
+    meAsset* outAsset = (meAsset*)ctx.dest.data;
     ME_ASSERT(ctx.chunker);
     *outAsset = meAsset();
 

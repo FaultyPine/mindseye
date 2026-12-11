@@ -240,8 +240,8 @@ bool sizedBufferDeepCopy(
 	const meTypeDescriptor& typedescriptor,
 	SerializationContext& ctx)
 {
-	const meSpan* srcSpan = (const meSpan*)ctx.sourceData.data;
-	meSpan* dstSpan = (meSpan*)ctx.outputData.data;
+	const meSpan* srcSpan = (const meSpan*)ctx.source.data;
+	meSpan* dstSpan = (meSpan*)ctx.dest.data;
 	if (!srcSpan->data || srcSpan->size == 0)
 	{
 		*dstSpan = {};
@@ -257,8 +257,8 @@ bool stringDeepCopy(
 	const meTypeDescriptor& typedescriptor,
 	SerializationContext& ctx)
 {
-	String* dstString = (String*)ctx.outputData.data;
-	const String* srcString = (const String*)ctx.sourceData.data;
+	String* dstString = (String*)ctx.dest.data;
+	const String* srcString = (const String*)ctx.source.data;
 	dstString->CopyOf(StringView(*srcString), ctx.allocator);
 	dstString->allocator = ctx.allocator;
 	return true;
@@ -269,8 +269,8 @@ bool DynArrayDeepCopy(
 	SerializationContext& ctx)
 {
 	const meTypeDescriptor* fieldDesc = ctx.parentType ? ctx.parentType : &typeDescriptor;
-	DynArrayAny& src = *(DynArrayAny*)ctx.sourceData.data;
-	DynArrayAny& dst = *(DynArrayAny*)ctx.outputData.data;
+	DynArrayAny& src = *(DynArrayAny*)ctx.source.data;
+	DynArrayAny& dst = *(DynArrayAny*)ctx.dest.data;
 	if (!src)
 	{
 		dst = {};
@@ -287,8 +287,8 @@ bool DynArrayDeepCopy(
 		[&](const meTypeDescriptorMember& element)
 		{
 			SerializationContext elementCtx = {};
-			elementCtx.sourceData = meSpan(element.data, element.field.size);
-			elementCtx.outputData = meSpan(dst.data + ((u32)element.key * stride), elementType.size);
+			elementCtx.source = meSpan(element.data, element.field.size);
+			elementCtx.dest = meSpan(dst.data + ((u32)element.key * stride), elementType.size);
 			elementCtx.allocator = ctx.allocator;
 			elementCtx.parentType = element.parentType;
 			return meTypeDescriptorDeepCopy(element.field, elementCtx);
@@ -358,11 +358,11 @@ bool meTypeDescriptorDeepCopy(
 	const meTypeDescriptor& typeDesc,
 	SerializationContext& ctx)
 {
-	if (!ctx.sourceData.data || !ctx.outputData.data)
+	if (!ctx.source.data || !ctx.dest.data)
 	{
 		return false;
 	}
-	ME_ASSERT(ctx.outputData.size == typeDesc.size);
+	ME_ASSERT(ctx.dest.size == typeDesc.size);
 
 	if (typeDesc.deepCopyFn)
 	{
@@ -377,20 +377,20 @@ bool meTypeDescriptorDeepCopyFields(
 	const meTypeDescriptor& typeDesc,
 	SerializationContext& ctx)
 {
-	if (!ctx.sourceData.data || !ctx.outputData.data)
+	if (!ctx.source.data || !ctx.dest.data)
 	{
 		return false;
 	}
-	ME_ASSERT(ctx.outputData.size == typeDesc.size);
+	ME_ASSERT(ctx.dest.size == typeDesc.size);
 
 	if (typeDesc.thisType && TEST_BIT(typeDesc.flags, meTypeDescriptorFlag_ConstantArray))
 	{
-		return meTypeDescriptorWalkElements(typeDesc, ctx.sourceData.data,
+		return meTypeDescriptorWalkElements(typeDesc, ctx.source.data,
 			[&](const meTypeDescriptorMember& element)
 			{
 				SerializationContext elementCtx = {};
-				elementCtx.sourceData = meSpan(element.data, element.field.size);
-				elementCtx.outputData = meSpan((u8*)ctx.outputData.data + (typeDesc.thisType->size * element.index), element.field.size);
+				elementCtx.source = meSpan(element.data, element.field.size);
+				elementCtx.dest = meSpan((u8*)ctx.dest.data + (typeDesc.thisType->size * element.index), element.field.size);
 				elementCtx.allocator = ctx.allocator;
 				elementCtx.parentType = element.parentType;
 				return meTypeDescriptorDeepCopy(element.field, elementCtx);
@@ -404,14 +404,14 @@ bool meTypeDescriptorDeepCopyFields(
 		return meTypeDescriptorDeepCopy(*typeDesc.thisType, aliasCtx);
 	}
 
-	ME_MEMCPY(ctx.outputData.data, ctx.sourceData.data, typeDesc.size);
+	ME_MEMCPY(ctx.dest.data, ctx.source.data, typeDesc.size);
 
-	return meTypeDescriptorWalkMembers(typeDesc, ctx.sourceData.data,
+	return meTypeDescriptorWalkMembers(typeDesc, ctx.source.data,
 		[&](const meTypeDescriptorMember& member)
 		{
 			SerializationContext fieldCtx = {};
-			fieldCtx.sourceData = meSpan(member.data, member.field.size);
-			fieldCtx.outputData = meSpan((u8*)ctx.outputData.data + member.offsetBytes, member.field.size);
+			fieldCtx.source = meSpan(member.data, member.field.size);
+			fieldCtx.dest = meSpan((u8*)ctx.dest.data + member.offsetBytes, member.field.size);
 			fieldCtx.allocator = ctx.allocator;
 			fieldCtx.parentType = &typeDesc;
 			return meTypeDescriptorDeepCopy(member.field, fieldCtx);

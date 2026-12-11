@@ -577,7 +577,7 @@ bool meAssetLoader::meAssetCompile(meAsset& asset)
     ctx.mode = meSerializationMode_Text;
     ctx.typeDesc = assetTypeDesc;
     ctx.allocator = resourcePool->GetPayloadAllocator();
-    ctx.outputData = meSpan(asset.runtimeContent.get(), assetTypeDesc->size);
+    ctx.dest = meSpan(asset.runtimeContent.get(), assetTypeDesc->size);
     ctx.outResult = &result;
     DeserializeFromFileBlocking(assetPath, ctx);
     if (!result)
@@ -684,14 +684,14 @@ bool meAssetLoader::meAssetWrite(meAsset& asset)
 	ctx.mode = meSerializationMode_Text;
 	ctx.typeDesc = assetTypeDesc;
 	ctx.allocator = tempAllocator;
-	ctx.sourceData = meSpan(assetData, assetTypeDesc->size);
+	ctx.source = meSpan(assetData, assetTypeDesc->size);
 	meSerializeResult res = SerializeBlocking(ctx);
 	if (res != meSerializeResult::SER_SUCCESS)
 	{
 		LOG_ERROR(Asset, "Failed to serialize asset {}", LogSV(assetPath));
 		return false;
 	}
-	StringView assetSerializedString(ctx.serializedData);
+	StringView assetSerializedString(ctx.dest);
 	if (!meOSWriteFileContentAtomic(assetPath, assetSerializedString.data, assetSerializedString.len))
 	{
 		LOG_ERROR(Asset, "Failed to write asset to file. filename = {}\nassetString = {}", LogSV(assetPath), LogSV(assetSerializedString));
