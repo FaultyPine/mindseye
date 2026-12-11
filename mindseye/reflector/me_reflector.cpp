@@ -116,6 +116,7 @@ struct meReflectedType
     u32 align = 0;
     u32 version = 0;
     meTypeDescriptorFlags flags = 0;
+
     StringView serializerFnName = {};
     StringView deserializerFnName = {};
     StringView equalsFnName = {};
@@ -123,6 +124,7 @@ struct meReflectedType
     StringView destroyFnName = {};
     StringView deepCopyFnName = {};
     StringView descriptorFactory = {};
+    bool isPayload = false;
 
     void Print() const;
     bool operator==(const meReflectedType &other) const
@@ -489,6 +491,10 @@ void ApplyReflectionMetadata(meReflectedType& reflType, StringView macroContent)
         param = EatChars(param, '=');
         param = EatChars(param, ' ');
         s32 endParamStrContent = 0;
+
+        // if your macro param is meant to signify something purely based on it's presence, with no "=" after it, you shouldn't use GetStringParam at all
+        // in that case, you'll assert on the below line.
+
         // string params like Description="something"
         if (param[0] == '"')
         {
@@ -506,34 +512,31 @@ void ApplyReflectionMetadata(meReflectedType& reflType, StringView macroContent)
 
     if (macroContent)
     {
-        StringView descriptionParam = GetStringParam(STRING_LIT("Description"), macroContent);
-        reflType.editorName = descriptionParam;
-
-        StringView tooltipParam = GetStringParam(STRING_LIT("Tooltip"), macroContent);
-        reflType.tooltip = tooltipParam;
-
         StringView versionParam = GetStringParam(STRING_LIT("Version"), macroContent);
         if (versionParam)
+        {
             reflType.version = StringToUint(versionParam);
+        }
 
-        StringView serializerParam = GetStringParam(STRING_LIT("Serializer"), macroContent);
-        reflType.serializerFnName = serializerParam;
+        reflType.editorName = GetStringParam(STRING_LIT("Description"), macroContent);
 
-        StringView deserializerParam = GetStringParam(STRING_LIT("Deserializer"), macroContent);
-        reflType.deserializerFnName = deserializerParam;
+        reflType.tooltip = GetStringParam(STRING_LIT("Tooltip"), macroContent);
 
-        StringView equalsFnParam = GetStringParam(STRING_LIT("Equals"), macroContent);
-        reflType.equalsFnName = equalsFnParam;
+        reflType.serializerFnName = GetStringParam(STRING_LIT("Serializer"), macroContent);
 
-        StringView editorRenderParam = GetStringParam(STRING_LIT("EditorRender"), macroContent);
-        reflType.editorRenderFnName = editorRenderParam;
+        reflType.deserializerFnName = GetStringParam(STRING_LIT("Deserializer"), macroContent);
 
-        StringView destroyParam = GetStringParam(STRING_LIT("Destroy"), macroContent);
-        reflType.destroyFnName = destroyParam;
+        reflType.equalsFnName = GetStringParam(STRING_LIT("Equals"), macroContent);
 
-        StringView deepCopyParam = GetStringParam(STRING_LIT("DeepCopy"), macroContent);
-        reflType.deepCopyFnName = deepCopyParam;
+        reflType.editorRenderFnName = GetStringParam(STRING_LIT("EditorRender"), macroContent);
+
+        reflType.destroyFnName = GetStringParam(STRING_LIT("Destroy"), macroContent);
+
+        reflType.deepCopyFnName = GetStringParam(STRING_LIT("DeepCopy"), macroContent);;
+
         reflType.descriptorFactory = GetStringParam(STRING_LIT("DescriptorFactory"), macroContent);
+
+        reflType.isPayload = FindInString(macroContent, STRING_LIT("Payload"), 0, StringOpFlags_CaseInsensitive) != -1;
 
         SET_BIT(reflType.flags, meTypeDescriptorFlag_Excluded, reflType.IsExcluded() || FindInString(macroContent, EXCLUDE_ANNOTATION_STR) >= 0);
     }
@@ -1384,6 +1387,10 @@ void EmitField(StringBuilder& out, const meReflectedType& field, ClangParsingCon
                 out.AppendFormat(".templatedTypes = meSpanTyped<meTypeDescriptor*>(" STRING_FMT "), ", STRING_VAARGS(args));
             }
         }
+    }
+    if (field.isPayload)
+    {
+        out.AppendFormat(".isPayload = true, ");
     }
     out.Append(STRING_LIT("},"));
 }

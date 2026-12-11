@@ -6,7 +6,8 @@ struct MEREFLECT(type) meGPUBuffer
 {
     MEREFLECT(exclude)
 	u32 bufferHandle = U32_INVALID_ID;
-	meSpan cpuData = {};
+	MEREFLECT(payload)
+    meSpan cpuData = {};
 
 	bool IsValid() const { return bufferHandle != U32_INVALID_ID && cpuData; }
 };

@@ -348,8 +348,6 @@ bool meAssetImportGltfScene(
                 return false;
             }
 			meMesh& mesh = meshPool.Get(meshHandle);
-            // TODO: right now, we have this asset without an asset id, it's just a runtime concept
-            // in the future, we won't be "loading from gltf". We'll "import" gltf into mindseye assets, and load those, so this concept of a meAsset with no MAID will go away
             entity.mesh = meshAsset;
 			entity.authoritativeBoundsOS = mesh.meshBounds; // may change due to anims. Default initialized to mesh bounds
 		}

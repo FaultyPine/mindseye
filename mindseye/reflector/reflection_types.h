@@ -151,6 +151,7 @@ struct meTypeDescriptor
     meTypeIterateContentFn iterateContentFn = nullptr;
     meTypePushElementFn pushElementFn = nullptr;
     meTypeRemoveElementFn removeElementFn = nullptr;
+    bool isPayload = false;
 
 	bool operator==(const meTypeDescriptor& other) const
 	{
@@ -159,6 +160,7 @@ struct meTypeDescriptor
 			offsetBits == other.offsetBits &&
 			align == other.align && 
 			flags == other.flags && 
+            isPayload == other.isPayload &&
 			*thisType == *other.thisType;
 	}
 	void CopyFrom(const meTypeDescriptor& other)
@@ -173,6 +175,7 @@ struct meTypeDescriptor
 		value = other.value;
 		flags = other.flags;
 		version = other.version;
+        isPayload = other.isPayload;
 	
 		size = other.size;
 		align = other.align;
