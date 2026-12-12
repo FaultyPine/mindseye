@@ -341,7 +341,7 @@ bool meAssetImportGltfScene(
 			meMeshID meshHandle = meshPool.Load({.resourceType = meResourceType_InstanceAsset});
             meAsset meshAsset(meshHandle, MAMesh);
             meshAsset.runtimeContent = meshPool.GetShared(meshHandle);
-            // BOOKMARK: recursive asset import
+            // BOOKMARK: recursive asset import, dependent on binary child files impl...
             if (!meAssetImportGltfMesh(meshPool.Get(meshHandle), gltfResPath, gltfmesh))
             {
                 meshPool.Destroy(meshHandle);

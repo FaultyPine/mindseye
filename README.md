@@ -14,9 +14,7 @@ run `build.bat`
 
 ### Current focus
 asset system:
-- BOOKMARK: isset fields populated in binary serialization
-    - then template asset inheritance works in binary ser mode too
-- need binary child files
+- BOOKMARK: need binary child files
     - where to put child files
         - inside resource/asset folder by default, overridable (if you want to move it up a level, to make it shared across multiple projects)
         - binary child files will be content-addressed, or UUID? either way, needs deduplication.
@@ -28,6 +26,8 @@ asset system:
             so the pipeline would be: you make a new asset, it's binary, you work on it in the engine.... you submit - all binary.
                 if someone pulls your recently submitted stuff, it's still all binary in vcs
                 ONLY when you go to check out/edit an existing asset, you do your edits, and then when you go to submit, if there's an incoming change on that same file we convert your local asset to text, pull & convert the remote asset to text, do the diff/conflict resolution. Then again, when you submit it converts the now-resolved asset to binary again.
+- isset fields populated in binary serialization
+    - then template asset inheritance works in binary ser mode too
                 
 
 - recursive asset import (i.e. import a gltf scene also imports the meshes/textures/materials in it)
