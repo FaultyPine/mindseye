@@ -181,6 +181,11 @@ void meChunker::DoBinaryVoid(void* data, u32 size)
         SetMeasureMode();
     }
 
+    if (!predicate(this, data, size))
+    {
+        return;
+    }
+
     switch (m_pass)
     {
         case Pass::Write:   ME_MEMCPY(m_binary.cursor, data, size); break;
@@ -298,6 +303,10 @@ void meChunker::EndObject()
 
 bool meChunker::Field(const meTypeDescriptorMember& member)
 {
+    if (!predicate(this, member.data, member.field.size))
+    {
+        return true;
+    }
     if (m_serializationMode == meSerializationMode_Binary)
     {
         return true;

@@ -421,7 +421,7 @@ static bool TryReadSerializedHeaderField(
 
 static u64 SerializeChunkerPass(
 	SerializationContext& ctx,
-	meChunker::Pass mode,
+    meChunker& chunker,
 	bool resetDependencies)
 {
 	const meTypeDescriptor& typeDesc = *ctx.typeDesc;
@@ -429,12 +429,11 @@ static u64 SerializeChunkerPass(
 	{
 		return 0;
 	}
-	meChunker chunker(ctx.mode, mode, ctx.allocator, ctx.dest);
 	if (!ChunkWithTypeDescriptor(typeDesc, chunker, ctx.source.data, ctx.allocator, nullptr, nullptr, &ctx))
 	{
 		return 0;
 	}
-	if (!chunker.IsValid() || (mode == meChunker::Pass::Write && !chunker.IsWriteMode()))
+	if (!chunker.IsValid())
 	{
 		return 0;
 	}
@@ -448,17 +447,20 @@ static meSerializeResult SerializeChunkedBlocking(SerializationContext& ctx)
 	// header during the type walk. Do one measure pass to collect dependencies, then
 	// measure again with the completed header so allocation size is correct.
     // TODO: serialize an offset pointer for the dependencies list in the header and then fill in the actual dependencies later so we don't need to do this twice.
-	if (!SerializeChunkerPass(ctx, meChunker::Pass::Measure, true))
+	meChunker measurePass(ctx.mode, meChunker::Pass::Measure, ctx.allocator, ctx.dest);
+	if (!SerializeChunkerPass(ctx, measurePass, true))
 	{
         return meSerializeResult::SER_FAILURE;
 	}
-    u64 measuredSize = SerializeChunkerPass(ctx, meChunker::Pass::Measure, false);
+    meChunker measurePass2(ctx.mode, meChunker::Pass::Measure, ctx.allocator, ctx.dest);
+    u64 measuredSize = SerializeChunkerPass(ctx, measurePass2, false);
 	if (measuredSize == 0)
 	{
-		return meSerializeResult::SER_FAILURE;
+        return meSerializeResult::SER_FAILURE;
 	}
 	ctx.dest = MEALLOC(ctx.allocator, measuredSize);
-	if (!ctx.dest || SerializeChunkerPass(ctx, meChunker::Pass::Write, false) != measuredSize)
+    meChunker writePass(ctx.mode, meChunker::Pass::Write, ctx.allocator, ctx.dest);
+	if (!ctx.dest || SerializeChunkerPass(ctx, writePass, false) != measuredSize)
 	{
 		MEFREE(ctx.allocator, ctx.dest.data);
 		ctx.dest = {};

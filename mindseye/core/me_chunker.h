@@ -191,4 +191,6 @@ private:
     bool m_isValid = true;
     BinaryState m_binary = {};
     TextState m_text = {};
+    typedef bool (*chunkerPredicate)(meChunker*, void* data, u32 size);
+    chunkerPredicate predicate = nullptr;
 };

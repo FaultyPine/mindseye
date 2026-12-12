@@ -1,6 +1,6 @@
 {
     "appName": "testbed",
-    "resourcesDir": "projects/testbed",
+    "resourcesDir": "projects/testbed/assets",
     "defaultSceneName": "test.scn.masset",
     "pixelsPerUnit": 100
 }
