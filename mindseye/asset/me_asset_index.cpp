@@ -174,7 +174,7 @@ void OnFoundAssetFile(
 
 	meSerializedHeader header = {};
 	meSpan sourceData(mapping.ptr, mapping.size);
-	if (!meSerializeTryReadHeader(meSerializationMode_Text, sourceData, typeDesc, GetTLScratch(), &header))
+	if (meSerializeTryReadHeader(sourceData, typeDesc, GetTLScratch(), header) != meSerializeResult::SER_SUCCESS)
 	{
 		LOG_WARN(AssetIndex, "Tried to read {} for asset index but failed", LogSV(filepath));
 		return;

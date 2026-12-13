@@ -21,7 +21,6 @@
 #include "core/me_core.h"
 #include "core/containers/me_span.h"
 #include "core/me_string.h"
-#include "reflector/reflection_types.h"
 
 #include <type_traits>
 
@@ -29,36 +28,11 @@ bool meChunkerTests();
 
 struct meChunker
 {
-    typedef bool (*chunkerPredicate)(meChunker*, const meTypeDescriptorMember& member);
-
     enum class Pass : u8 { Write, Read, Measure, Verify };
-    enum class PrimitiveKind : u8
-    {
-        S8,
-        U8,
-        S16,
-        U16,
-        S32,
-        U32,
-        S64,
-        U64,
-        F32,
-        F64,
-        Bool,
-        Long,
-        ULong,
-        WChar,
-        Raw,
-    };
+    meChunker(Pass pass, meSpan data = {}, meChunker* payload = nullptr)
+        : m_pass(pass), m_data(data), m_payload(payload) {}
 
-    meChunker(
-        meSerializationMode serializationMode,
-        Pass pass,
-        meAllocator* allocator,
-        meSpan data,
-        chunkerPredicate predicate = nullptr);
-
-    ~meChunker();
+    meChunker& Payload() { return m_payload ? *m_payload : *this; }
     meChunker(const meChunker&) = delete;
     meChunker& operator=(const meChunker&) = delete;
 
@@ -66,23 +40,19 @@ struct meChunker
     bool IsWriteMode() const;
     bool IsMeasureMode() const;
     bool IsVerifyMode() const;
-    bool IsValid() const;
     void SetMeasureMode();
-    meSerializationMode GetSerializationMode() const;
-    u64 BytesProcessed() const;
+    u64 BytesProcessed() const { return m_offset; }
+    u64 Remaining() const { return m_offset < m_data.size ? m_data.size - m_offset : 0; }
 
     template<typename T>
     requires (std::is_trivially_copyable_v<T> && !std::is_pointer_v<T>)
-    void Do(T& x) { DoPrimitive(&x, (u32)sizeof(x), PrimitiveKindFor<T>()); }
-
-    void Do(bool& x);
+    void Do(T& x) { DoBinaryVoid(&x, sizeof(x)); }
 
     template<typename T>
     requires std::is_trivially_copyable_v<T>
     void DoArray(T* arr, u32 count)
     {
-        ME_ASSERT(m_serializationMode == meSerializationMode_Binary);
-        DoBinaryVoid(arr, count * (u32)sizeof(T));
+        DoBinaryVoid(arr, count * sizeof(T));
     }
 
     template<typename T, u32 N>
@@ -113,89 +83,13 @@ struct meChunker
         }
     }
 
-    bool BeginObject();
-    void EndObject();
-    bool Field(const meTypeDescriptorMember& member);
-    void EndField(const meTypeDescriptorMember& member);
-    bool BeginArray(u32& count);
-    bool BeginFixedArray(u32& count);
-    void EndArray();
-    bool Element(u32 index);
-    void EndElement();
-
     void DoString(String& str, meAllocator* readAllocator = nullptr);
-    meOwningSpan Finalize(meAllocator* allocator);
 
 private:
-    void InitBinary(meSpan buf);
-    void InitText(meAllocator* allocator, meSpan data);
+    void DoBinaryVoid(void* data, u64 size);
 
-    template<typename T>
-    static constexpr PrimitiveKind PrimitiveKindFor()
-    {
-        if constexpr (std::is_same_v<T, s8>) return PrimitiveKind::S8;
-        else if constexpr (std::is_same_v<T, u8>) return PrimitiveKind::U8;
-        else if constexpr (std::is_same_v<T, s16>) return PrimitiveKind::S16;
-        else if constexpr (std::is_same_v<T, u16>) return PrimitiveKind::U16;
-        else if constexpr (std::is_same_v<T, s32>) return PrimitiveKind::S32;
-        else if constexpr (std::is_same_v<T, u32>) return PrimitiveKind::U32;
-        else if constexpr (std::is_same_v<T, s64>) return PrimitiveKind::S64;
-        else if constexpr (std::is_same_v<T, u64>) return PrimitiveKind::U64;
-        else if constexpr (std::is_same_v<T, f32>) return PrimitiveKind::F32;
-        else if constexpr (std::is_same_v<T, f64>) return PrimitiveKind::F64;
-        else if constexpr (std::is_same_v<T, bool>) return PrimitiveKind::Bool;
-        else if constexpr (std::is_same_v<T, long>) return PrimitiveKind::Long;
-        else if constexpr (std::is_same_v<T, unsigned long>) return PrimitiveKind::ULong;
-        else if constexpr (std::is_same_v<T, wchar_t>) return PrimitiveKind::WChar;
-        else return PrimitiveKind::Raw;
-    }
-
-    void DoPrimitive(void* data, u32 size, PrimitiveKind kind);
-
-    void DoBinaryVoid(void* data, u32 size);
-
-    // TODO: nearly all the complexity in this system comes from json serialization needing to carry state around
-    // an easier to parse text format could alleviate a lot of this (and could be better for diffing)
-    // should search around for better formats, or consider making our own
-    void DoTextPrimitive(void* data, u32 size, PrimitiveKind kind);
-    void DoTextBytes(meSpan& span, meAllocator* readAllocator);
-    bool DoTextBeginObject();
-    void DoTextEndObject();
-    bool DoTextField(StringView name);
-    void DoTextEndField(const meTypeDescriptorMember& member);
-    bool DoTextBeginArray(u32& count);
-    void DoTextEndArray();
-    bool DoTextElement(u32 index);
-    void DoTextEndElement();
-    meOwningSpan DoTextFinalize(meAllocator* allocator);
-    void PushTextCurrent();
-    void PopTextCurrent();
-
-    struct BinaryState
-    {
-        u8* start  = nullptr;
-        u8* cursor = nullptr;
-        u8* end    = nullptr;
-    };
-
-    struct TextState
-    {
-        void* root = nullptr;
-        void* current = nullptr;
-        void* currentStack[128] = {};
-        u32 currentStackSize = 0;
-        meSpan outputBuffer = {};
-        meAllocator* allocator = nullptr;
-    };
-
-    static void TextStateInitForWrite(TextState& state, meAllocator* allocator, meSpan outputBuffer);
-    static bool TextStateInitForRead(TextState& state, meAllocator* allocator, meSpan input);
-    static void TextStateDestroy(TextState& state);
-
-    meSerializationMode m_serializationMode = meSerializationMode_Binary;
-    Pass m_pass = Pass::Measure;
-    bool m_isValid = true;
-    BinaryState m_binary = {};
-    TextState m_text = {};
-    chunkerPredicate m_fieldPredicate = nullptr;
+    Pass m_pass;
+    meSpan m_data;
+    meChunker* m_payload;
+    u64 m_offset = 0;
 };

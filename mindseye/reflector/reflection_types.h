@@ -11,12 +11,6 @@ struct meSerializeResult;
 struct meChunker;
 struct MAID;
 
-enum meSerializationMode
-{
-	meSerializationMode_Text,
-	meSerializationMode_Binary,
-};
-
 struct SerializationContext
 {
 	// allocates serialized output or owned data during deserialization and deep copy
@@ -29,9 +23,6 @@ struct SerializationContext
 	meSpan payload = {};
 	// Deserialization status and input hash. Asset loaders also supply the owner MAID here.
 	meSerializeResult* outResult = nullptr;
-
-
-	meSerializationMode mode = (meSerializationMode)-1;
 	// the object at the entry point
 	const meTypeDescriptor* typeDesc = nullptr;
 	// for templated types, identifies the descriptor with the template parameters

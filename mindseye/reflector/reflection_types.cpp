@@ -489,11 +489,11 @@ ME_REGISTER_STATIC_TYPE_DESCRIPTOR(String, TD_STRING);
 #undef ME_SPAN_DEEP_COPY
 #undef ME_STRING_DEEP_COPY
 
-bool DynArraySerializerToStringFn(
+bool DynArraySerializerFn(
 	const meTypeDescriptor& typeDescriptor,
 	SerializationContext& ctx);
 
-bool DynArrayDeserializerFromStringFn(
+bool DynArrayDeserializerFn(
 	const meTypeDescriptor& typeDescriptor,
 	SerializationContext& ctx);
 
@@ -529,8 +529,8 @@ meTypeDescriptor meMakeDynArrayDescriptor(meTypeDescriptor descriptor)
 {
     descriptor.flags = meTypeDescriptorFlag_ExternalPtr;
 #ifndef ME_CORE_ONLY
-    descriptor.serializerFn = DynArraySerializerToStringFn;
-    descriptor.deserializerFn = DynArrayDeserializerFromStringFn;
+    descriptor.serializerFn = DynArraySerializerFn;
+    descriptor.deserializerFn = DynArrayDeserializerFn;
     descriptor.equalsFn = DynArrayEqualsFn;
     descriptor.destroyFn = DynArrayDestroyFn;
     descriptor.deepCopyFn = DynArrayDeepCopy;

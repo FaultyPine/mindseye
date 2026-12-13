@@ -40,8 +40,6 @@
 #include <external/glm/gtx/matrix_decompose.hpp>
 #include <external/glm/gtx/string_cast.hpp>
 
-#include <external/json.hpp>
-
 #include "external/concurrentqueue/concurrentqueue.h"
 
 #include "external/bgfx/bx/include/bx/bx.h"

@@ -177,24 +177,23 @@ void RunEngine(EngineContext* engine)
 static void InitializeEngineConfig(EngineContext* engine)
 {
 	// start doing a scan from cwd
-	StringView mindseyeIniFile = STRING_LIT("mindseye.json");
-	StringView userProjectConfigPath = meFsScanOutForFile(mindseyeIniFile);
+	StringView configFile = STRING_LIT("mindseye.bin");
+	StringView userProjectConfigPath = meFsScanOutForFile(configFile);
 	if (!userProjectConfigPath)
 	{
-		// couldn't find mindseye.ini from cwd, try from exe location
+		// couldn't find mindseye.bin from cwd, try from exe location
 		StringView exeFolder = meOSGetExeFileFolder();
-		StringView userConfigExeFolder = StringFormatTmp("%.*s%.*s%.*s", STRING_VAARGS(exeFolder), STRING_VAARGS(meFsGetDirectorySeperator()), STRING_VAARGS(mindseyeIniFile));
+		StringView userConfigExeFolder = StringFormatTmp("%.*s%.*s%.*s", STRING_VAARGS(exeFolder), STRING_VAARGS(meFsGetDirectorySeperator()), STRING_VAARGS(configFile));
 		userProjectConfigPath = meFsScanOutForFile(userConfigExeFolder);
 	}
 	if (!userProjectConfigPath)
 	{
-		LOG_ERROR(App, "Couldn't find mindseye.ini.");
+		LOG_ERROR(App, "Couldn't find mindseye.bin.");
 	}
 	else
 	{
 		meSerializeResult result = {};
 		SerializationContext deserializeCtx = {};
-		deserializeCtx.mode = meSerializationMode_Text;
 		deserializeCtx.typeDesc = &TD_MEUSERCONFIG;
 		deserializeCtx.allocator = &engine->engineArena;
 		deserializeCtx.dest = SPAN_FROM(engine->userConfig);
@@ -210,7 +209,6 @@ static void InitializeEngineConfig(EngineContext* engine)
 		String userAppConfigPathAbs = meOSResolveRelativeToAbsPath(GetTLScratch(), userAppConfigFile);
         result = {};
 		deserializeCtx = {};
-		deserializeCtx.mode = meSerializationMode_Text;
 		deserializeCtx.typeDesc = &TD_MEAPPCONFIG;
 		deserializeCtx.allocator = &engine->engineArena;
 		deserializeCtx.dest = SPAN_FROM(engine->appConfig);

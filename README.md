@@ -7,10 +7,17 @@ Must be on windows.
 run `build.bat`
 
 
-### Current internal tech
-- clang reflection
-- asset system (uses reflection data)
-- compile-time code execution
+### Engine notes
+- libclang reflection prebuild step
+- asset system (built on reflection data)
+- compile-time code execution/generation (see me_compile_run_smoke_test.h)
+
+Serialization:
+I initially was trying to support both text and binary asset serialization so assets could be textual for VCS and compiled to binary for runtime.
+Benefits of text: data is greppable, diffs/merging, somewhat human (and bot) readable at a glance.
+These advantages make sense, but im one person and sticking to binary ser makes things very simple. This is something for the future.
+
+
 
 ### Current focus
 asset system:

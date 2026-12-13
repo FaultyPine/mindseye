@@ -23,16 +23,11 @@ struct meSerializeResult
 	operator bool() const { return result == SER_SUCCESS; }
 };
 
-bool meSerializeTryReadBinaryHeader(
-	meSpan serializedBuffer,
-	meSerializedHeader* outHeader = nullptr);
-
-bool meSerializeTryReadHeader(
-	meSerializationMode mode,
+meSerializeResult::ResultType meSerializeTryReadHeader(
 	meSpan serializedBuffer,
 	const meTypeDescriptor& typeDesc,
 	meAllocator* allocator,
-	meSerializedHeader* outHeader);
+	meSerializedHeader& header);
 
 meSerializeResult SerializeBlocking(SerializationContext& ctx);
 

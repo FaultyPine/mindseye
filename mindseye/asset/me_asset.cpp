@@ -574,7 +574,6 @@ bool meAssetLoader::meAssetCompile(meAsset& asset)
     meSerializeResult result;
     result.ownerMaid = asset.id;
     SerializationContext ctx = {};
-    ctx.mode = meSerializationMode_Text;
     ctx.typeDesc = assetTypeDesc;
     ctx.allocator = resourcePool->GetPayloadAllocator();
     ctx.dest = meSpan(asset.runtimeContent.get(), assetTypeDesc->size);
@@ -683,7 +682,6 @@ bool meAssetLoader::meAssetWrite(meAsset& asset)
 
 	meAllocator* tempAllocator = GetTLScratch();
 	SerializationContext ctx = {};
-	ctx.mode = meSerializationMode_Text;
 	ctx.typeDesc = assetTypeDesc;
 	ctx.allocator = tempAllocator;
 	ctx.source = meSpan(assetData, assetTypeDesc->size);
@@ -693,14 +691,12 @@ bool meAssetLoader::meAssetWrite(meAsset& asset)
 		LOG_ERROR(Asset, "Failed to serialize asset {}", LogSV(assetPath));
 		return false;
 	}
-	StringView assetSerializedString(ctx.dest);
-	if (!meOSWriteFileContentAtomic(assetPath, assetSerializedString.data, assetSerializedString.len))
+	if (!meOSWriteFileContentAtomic(assetPath, ctx.dest.data, ctx.dest.size))
 	{
-		LOG_ERROR(Asset, "Failed to write asset to file. filename = {}\nassetString = {}", LogSV(assetPath), LogSV(assetSerializedString));
+		LOG_ERROR(Asset, "Failed to write asset to file. filename = {}", LogSV(assetPath));
 		return false;
 	}
-	meSpan assetPayloadBuffer(ctx.payload);
-	if (!meOSWriteFileContentAtomic(assetPayloadPath, assetPayloadBuffer.data, assetPayloadBuffer.size))
+	if (ctx.payload.size && !meOSWriteFileContentAtomic(assetPayloadPath, ctx.payload.data, ctx.payload.size))
 	{
 		LOG_ERROR(Asset, "Failed to write asset payload to file. filename = {}", LogSV(assetPayloadPath));
 		return false;
