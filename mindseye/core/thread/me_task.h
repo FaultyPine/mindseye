@@ -1,7 +1,6 @@
 #pragma once
 
 #include "core/me_defines.h"
-#include "core/me_ptrs.h"
 #include "core/me_core.h"
 
 #pragma clang diagnostic push

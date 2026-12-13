@@ -12,13 +12,8 @@
 #include <string.h>
 #include <string_view>
 
-#include <atomic>
 #include <functional>
-#include <mutex>
 #include <new>
-#include <shared_mutex>
-#include <thread>
-#include <unordered_map>
 
 #ifdef OS_WINDOWS
 #ifndef WIN32_LEAN_AND_MEAN
@@ -39,8 +34,6 @@
 #include <external/glm/gtx/quaternion.hpp>
 #include <external/glm/gtx/matrix_decompose.hpp>
 #include <external/glm/gtx/string_cast.hpp>
-
-#include "external/concurrentqueue/concurrentqueue.h"
 
 #include "external/bgfx/bx/include/bx/bx.h"
 #include "external/bgfx/bgfx/include/bgfx/bgfx.h"

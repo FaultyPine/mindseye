@@ -14,9 +14,3 @@
 #include "scene/me_transform.h"
 #include "scene/me_entity.h"
 #include "scene/me_scene.h"
-
-#ifndef ME_REFLECTING
-#include "generatedtypes/dynarray.generated.h"
-#include "generatedtypes/me_bitarray.generated.h"
-#include "generatedtypes/me_map.generated.h"
-#endif
