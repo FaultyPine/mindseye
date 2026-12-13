@@ -4,7 +4,6 @@
 #include "core/me_core.h"
 #include "core/me_memory.h"
 #include "core/me_string.h"
-#include "core/containers/dynarray.h"
 #include "core/containers/me_map.h"
 #include <type_traits>
 struct meTypeDescriptor;
@@ -20,21 +19,21 @@ enum meSerializationMode
 
 struct SerializationContext
 {
-	meSerializationMode mode = (meSerializationMode)-1;
-	// the object at the entry point
-	const meTypeDescriptor* typeDesc = nullptr;
 	// allocates serialized output or owned data during deserialization and deep copy
     meAllocator* allocator = nullptr;
-
 	// object data during serialization and deep copy, or the input buffer for deserialization
 	meSpan source = {};
 	// Leave empty for SerializeBlocking, which allocates with allocator.
 	// Fill this in for deserialization and deep copy
 	meSpan dest = {};
-
+	meSpan payload = {};
 	// Deserialization status and input hash. Asset loaders also supply the owner MAID here.
 	meSerializeResult* outResult = nullptr;
 
+
+	meSerializationMode mode = (meSerializationMode)-1;
+	// the object at the entry point
+	const meTypeDescriptor* typeDesc = nullptr;
 	// for templated types, identifies the descriptor with the template parameters
 	const meTypeDescriptor* parentType = nullptr;
 	meChunker* chunker = nullptr;
@@ -116,7 +115,7 @@ struct meTypeDescriptor
 	s32 value = 0;
 	meTypeDescriptorFlags flags = 0;
 	s32 version = 0;
-	
+
 	// in bytes
 	u32 size = 0;
 	u32 align = 0;
@@ -159,8 +158,8 @@ struct meTypeDescriptor
 		return name == other.name &&
 			size == other.size &&
 			offsetBits == other.offsetBits &&
-			align == other.align && 
-			flags == other.flags && 
+			align == other.align &&
+			flags == other.flags &&
             isPayload == other.isPayload &&
 			*thisType == *other.thisType;
 	}
@@ -177,7 +176,7 @@ struct meTypeDescriptor
 		flags = other.flags;
 		version = other.version;
         isPayload = other.isPayload;
-	
+
 		size = other.size;
 		align = other.align;
 		offsetBits = other.offsetBits;
@@ -469,15 +468,15 @@ bool meTypeDescriptorGeneratedDeepCopy(
 
 template <typename T>
 bool meTypeDescriptorEquals(
-    const meTypeDescriptor& td, 
-    const void* a, 
+    const meTypeDescriptor& td,
+    const void* a,
     const void* b)
 {
     constexpr bool isPOD = !std::is_same_v<T, void> && std::is_trivially_destructible_v<T> &&
         //std::is_trivial_v<T> && // not using this check, because it flags types that use unions as nontrivial. In this situation, that's fine.
         std::is_standard_layout_v<T>;
     if constexpr (isPOD && requires(const T& x, const T& y)
-    { 
+    {
         x == y;
     })
     {
@@ -544,7 +543,7 @@ bool meTypeDescriptorEquals(
         // fallback to memcmp
         return ME_MEMCMP(a, b, td.size) == 0;
     }
-    // if a type descriptor was made without an equalsFn that also isn't POD, 
+    // if a type descriptor was made without an equalsFn that also isn't POD,
     // you need to implement the equalsFn or make it pod. See DynArray's equalsFn for reference
     ME_ASSERT(false);
     return false;

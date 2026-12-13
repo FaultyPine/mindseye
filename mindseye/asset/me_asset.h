@@ -12,8 +12,7 @@
 
 #include "external/tuple.hpp"
 
-struct meTaskGraph;
-struct meTaskManager;
+#include "core/thread/me_task.h"
 
 
 #define ME_DECLARE_ASSET_TYPES \

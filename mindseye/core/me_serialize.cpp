@@ -5,7 +5,6 @@
 #include "core/me_math.h"
 #include "core/containers/dynarray.h"
 #include "asset/me_asset.h"
-#include "core/thread/me_task.h"
 #include "asset/me_asset_index.h"
 #include "core/me_chunker.h"
 #include "core/me_scope_exit.h"
@@ -382,7 +381,7 @@ static bool ChunkWithTypeDescriptor(
 					// either the copied parent value or the type default.
 					return true;
 				}
-				ME_ON_SCOPE_EXIT([&chunker]() { chunker.EndField(); });
+				ME_ON_SCOPE_EXIT([&chunker, &member]() { chunker.EndField(member); });
 				if (resetPresentFieldsBeforeRead && isRead)
 				{
 					DestroyContext destroy = { .data = member.data, .allocator = allocator, .parentType = &td };
@@ -413,7 +412,7 @@ static bool TryReadSerializedHeaderField(
 	{
 		return false;
 	}
-	ME_ON_SCOPE_EXIT([&chunker]() { chunker.EndField(); });
+	ME_ON_SCOPE_EXIT([&chunker, &assetHeaderMember]() { chunker.EndField(assetHeaderMember); });
 	bool success = ChunkWithTypeDescriptor(TD_MESERIALIZEDHEADER, chunker, &header, allocator, nullptr, nullptr);
 	success &= chunker.IsReadMode();
     return success;
@@ -422,7 +421,7 @@ static bool TryReadSerializedHeaderField(
 static u64 SerializeChunkerPass(
 	SerializationContext& ctx,
     meChunker& chunker,
-	bool resetDependencies)
+	bool resetDependencies = false)
 {
 	const meTypeDescriptor& typeDesc = *ctx.typeDesc;
 	if (!PrepareSerializedHeaderInAssetData(typeDesc, ctx.source, resetDependencies))
@@ -443,35 +442,88 @@ static u64 SerializeChunkerPass(
 
 static meSerializeResult SerializeChunkedBlocking(SerializationContext& ctx)
 {
+	auto isPayloadFieldPredicate = +[](meChunker* chunker, const meTypeDescriptorMember& member) -> bool
+	{
+		return member.field.isPayload;
+	};
+	auto isNotPayloadFieldPredicate = +[](meChunker* chunker, const meTypeDescriptorMember& member) -> bool
+	{
+		return !member.field.isPayload;
+	};
 	// Dependencies live in the header, but asset references are encountered after the
 	// header during the type walk. Do one measure pass to collect dependencies, then
 	// measure again with the completed header so allocation size is correct.
     // TODO: serialize an offset pointer for the dependencies list in the header and then fill in the actual dependencies later so we don't need to do this twice.
-	meChunker measurePass(ctx.mode, meChunker::Pass::Measure, ctx.allocator, ctx.dest);
-	if (!SerializeChunkerPass(ctx, measurePass, true))
+	meChunker measurePassForAssetDeps(ctx.mode, meChunker::Pass::Measure, ctx.allocator, ctx.dest);
+	if (!SerializeChunkerPass(ctx, measurePassForAssetDeps, true))
 	{
         return meSerializeResult::SER_FAILURE;
 	}
-    meChunker measurePass2(ctx.mode, meChunker::Pass::Measure, ctx.allocator, ctx.dest);
-    u64 measuredSize = SerializeChunkerPass(ctx, measurePass2, false);
+
+    meChunker measurePass(ctx.mode, meChunker::Pass::Measure, ctx.allocator, ctx.dest, isNotPayloadFieldPredicate);
+    u64 measuredSize = SerializeChunkerPass(ctx, measurePass);
 	if (measuredSize == 0)
 	{
         return meSerializeResult::SER_FAILURE;
 	}
+
+	// serialize the object into the destination buffer, ignoring payload fields
 	ctx.dest = MEALLOC(ctx.allocator, measuredSize);
-    meChunker writePass(ctx.mode, meChunker::Pass::Write, ctx.allocator, ctx.dest);
-	if (!ctx.dest || SerializeChunkerPass(ctx, writePass, false) != measuredSize)
+    meChunker writePass(ctx.mode, meChunker::Pass::Write, ctx.allocator, ctx.dest, isNotPayloadFieldPredicate);
+	if (!ctx.dest || SerializeChunkerPass(ctx, writePass) != measuredSize)
 	{
 		MEFREE(ctx.allocator, ctx.dest.data);
 		ctx.dest = {};
 		return meSerializeResult::SER_FAILURE;
 	}
+
+	meSerializationMode prevMode = ctx.mode;
+	ctx.mode = meSerializationMode_Binary;
+	ME_ON_SCOPE_EXIT([&ctx, prevMode](){ ctx.mode = prevMode; });
+
+	// serialize the payload fields into the separate destination buffer
+	meChunker measurePassPayload(meSerializationMode_Binary, meChunker::Pass::Measure, ctx.allocator, ctx.payload, isPayloadFieldPredicate);
+    u64 measuredPayloadSize = SerializeChunkerPass(ctx, measurePassPayload);
+
+	ctx.payload = MEALLOC(ctx.allocator, measuredPayloadSize);
+	// TODO: allow passing separate allocator for the payload data
+	meChunker writePassPayload(meSerializationMode_Binary, meChunker::Pass::Write, ctx.allocator, ctx.payload, isPayloadFieldPredicate);
+	auto serializedPayloadSize = SerializeChunkerPass(ctx, writePassPayload);
+	if (serializedPayloadSize != measuredPayloadSize)
+	{
+	    LOG_ERROR(Serialize, "Serialized payload size did not match measured payload size. measured={}, serialized={}", measuredSize, serializedPayloadSize);
+		MEFREE(ctx.allocator, ctx.payload.data);
+		ctx.payload = {};
+		return meSerializeResult::SER_FAILURE;
+	}
+
 	ctx.dest.size = measuredSize;
+	ctx.payload.size = measuredPayloadSize;
 	return meSerializeResult::SER_SUCCESS;
 }
 
 static bool DeserializeChunkedBlocking(SerializationContext& ctx)
 {
+    // BOOKMARK: deserialize the payload too
+    // BOOKMARK: when serializing, we need a way for the text serialization to point to the payload files
+    // BOOKMARK: should support N payload files somehow...
+    // IDEA: instead of something complicated with N payload files and the metadata pointing to those files....
+    // lets just constraint each asset to having a single payload file. Makes things a LOT simpler
+    // In the engine I work on at work, a single asset can have metadata, multiple payloads, and multiple "shared child files"
+    // this ends up being complicated...
+    // but it supports stuff like having a "music" sound asset, where multiple sound payload files are attached to a single "sound" asset
+    // and those payloads can be deduplicated.
+    // but in reality, maybe the simpler design there is to have a single "music" asset that references multiple "music track" assets.
+    // so the composition of multiple binary payloads sort of "rises" up a level, to the asset level as opposed to being percolated lower down the stack
+    //
+    //
+    // plan
+    // create a "payload ident" which is a hash of the payload content, and a byte range
+    // serialize: write the payload content from tagged fields into a single separate payload binary file. the file name is the hash.
+    // deserialize: metadata skips payload fields, read payload & register with payload hash registry,
+    //              deserialize on payload skips metadata fields and would inherently patch any spans to have correct pointers to the newly allocated payload data
+    // payloads automatically deduplicate since they're content-addressed. and payloads should be stored in memory in a dedicated registry that is also content-addressed.
+    //  (and on-disk payloads should also deduplicate via filename hash too)
 	const meTypeDescriptor& typeDesc = *ctx.typeDesc;
 	meSerializeResult& outResult = *ctx.outResult;
 	outResult.result = meSerializeResult::SER_FAILURE;
@@ -509,10 +561,26 @@ static bool DeserializeChunkedBlocking(SerializationContext& ctx)
 		typeDesc.ConstructDefault(ctx.dest.data);
 	}
 
-	meChunker chunker(ctx.mode, meChunker::Pass::Read, chunkerAllocator, ctx.source);
-	bool ok = chunker.IsValid() &&
-		ChunkWithTypeDescriptor(typeDesc, chunker, ctx.dest.data, ctx.allocator, nullptr, &outResult, nullptr, copiedParent) &&
-		chunker.IsReadMode();
+	auto isPayloadFieldPredicate = +[](meChunker* chunker, const meTypeDescriptorMember& member) -> bool
+	{
+		return member.field.isPayload;
+	};
+	auto isNotPayloadFieldPredicate = +[](meChunker* chunker, const meTypeDescriptorMember& member) -> bool
+	{
+		return !member.field.isPayload;
+	};
+
+	meChunker chunker(ctx.mode, meChunker::Pass::Read, chunkerAllocator, ctx.source, isNotPayloadFieldPredicate);
+	bool ok = ChunkWithTypeDescriptor(typeDesc, chunker, ctx.dest.data, ctx.allocator, nullptr, &outResult, nullptr, copiedParent);
+	ok &= chunker.IsReadMode();
+
+	// now payload
+	meChunker chunkerPayload(meSerializationMode_Binary, meChunker::Pass::Read, chunkerAllocator, ctx.payload, isPayloadFieldPredicate);
+	ok &= ChunkWithTypeDescriptor(typeDesc, chunkerPayload, ctx.dest.data, ctx.allocator, nullptr, &outResult, nullptr, copiedParent);
+	ok &= chunker.IsReadMode();
+
+
+	// TODO: this is a bad place to hash i think, since it could include pointers n junk...
 	outResult.serializedUniqueIdentifier = HashBytesL((u8*)ctx.source.data, ctx.source.size);
 	if (ok)
 	{
@@ -784,7 +852,7 @@ bool meAssetEqualsFn(const meTypeDescriptor& td, const void* a, const void* b)
     const meAsset* assetA = (const meAsset*)a;
     const meAsset* assetB = (const meAsset*)b;
 
-    if (assetA->id != assetB->id) 
+    if (assetA->id != assetB->id)
     {
         return false;
     }
@@ -798,12 +866,12 @@ bool meAssetEqualsFn(const meTypeDescriptor& td, const void* a, const void* b)
                     && assetB->runtimeHandle.type == meResourceType_InstanceAsset
                     && assetB->loadStage == Loaded;
 
-    if (aIsInstance != bIsInstance) 
+    if (aIsInstance != bIsInstance)
     {
         return false;
     }
 
-    if (!aIsInstance) 
+    if (!aIsInstance)
     {
         return true;
     }

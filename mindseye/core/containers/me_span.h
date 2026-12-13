@@ -12,7 +12,7 @@ struct meSpan
 {
     char* data;
     u64 size;
-    
+
     meSpan() : data(0), size(0) {}
     template<typename T>
     meSpan(T* data, u64 size) : data((char*)data), size(size) {}
@@ -31,14 +31,14 @@ struct meSpan
     }
 
     template<typename T>
-    operator const T*() const 
+    operator const T*() const
     {
-        return (const T*)data; 
+        return (const T*)data;
     }
     template<typename T>
-    operator T*() 
+    operator T*()
     {
-        return (T*)data; 
+        return (T*)data;
     }
 	operator bool() const
 	{
@@ -56,15 +56,15 @@ template <typename T>
 struct meSpanTyped : public meSpan
 {
 	using meSpan::meSpan;
-    T& operator[](size_t idx) 
+    T& operator[](size_t idx)
 	{
 		ME_ASSERT(idx < size);
-		return ((T*)data)[idx]; 
+		return ((T*)data)[idx];
 	}
 	const T& operator[](size_t idx) const
 	{
 		ME_ASSERT(idx < size);
-		return ((T*)data)[idx]; 
+		return ((T*)data)[idx];
 	}
     operator T*() { return (T*)data; }
 };

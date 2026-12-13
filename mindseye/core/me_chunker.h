@@ -24,12 +24,13 @@
 #include "reflector/reflection_types.h"
 
 #include <type_traits>
-#include <functional>
 
 bool meChunkerTests();
 
 struct meChunker
 {
+    typedef bool (*chunkerPredicate)(meChunker*, const meTypeDescriptorMember& member);
+
     enum class Pass : u8 { Write, Read, Measure, Verify };
     enum class PrimitiveKind : u8
     {
@@ -50,7 +51,12 @@ struct meChunker
         Raw,
     };
 
-    meChunker(meSerializationMode serializationMode, Pass pass, meAllocator* allocator, meSpan data);
+    meChunker(
+        meSerializationMode serializationMode,
+        Pass pass,
+        meAllocator* allocator,
+        meSpan data,
+        chunkerPredicate predicate = nullptr);
 
     ~meChunker();
     meChunker(const meChunker&) = delete;
@@ -110,7 +116,7 @@ struct meChunker
     bool BeginObject();
     void EndObject();
     bool Field(const meTypeDescriptorMember& member);
-    void EndField();
+    void EndField(const meTypeDescriptorMember& member);
     bool BeginArray(u32& count);
     bool BeginFixedArray(u32& count);
     void EndArray();
@@ -156,7 +162,7 @@ private:
     bool DoTextBeginObject();
     void DoTextEndObject();
     bool DoTextField(StringView name);
-    void DoTextEndField();
+    void DoTextEndField(const meTypeDescriptorMember& member);
     bool DoTextBeginArray(u32& count);
     void DoTextEndArray();
     bool DoTextElement(u32 index);
@@ -191,6 +197,5 @@ private:
     bool m_isValid = true;
     BinaryState m_binary = {};
     TextState m_text = {};
-    typedef bool (*chunkerPredicate)(meChunker*, void* data, u32 size);
-    chunkerPredicate predicate = nullptr;
+    chunkerPredicate m_fieldPredicate = nullptr;
 };

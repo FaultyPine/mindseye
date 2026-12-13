@@ -79,7 +79,7 @@ StringView meTypeDescriptorFlagToString(meTypeDescriptorFlags flag)
 
 bool sizedBufferEquals(
     const meTypeDescriptor& td,
-    const void* a, 
+    const void* a,
     const void* b)
 {
 	const meSpan* sa = (const meSpan*)a;

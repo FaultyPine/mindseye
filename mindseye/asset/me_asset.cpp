@@ -254,7 +254,7 @@ void meAssetRegisterLoader(meAssetLoader* loader)
 }
 
 meAsset meAssetCreateNewAsset(
-    meAssetType type, 
+    meAssetType type,
     meResourceType resourceType,
     StringView templateFilename)
 {
@@ -301,7 +301,7 @@ MAID::MAID(u64 id, meAssetType type)
 }
 
 meAssetLoadStage meAssetLoader::meAssetWaitForLoadstage(
-    meSpanTyped<MAID> assets, 
+    meSpanTyped<MAID> assets,
     meAssetLoadStage loadStage)
 {
 	ME_PROFILE_FUNCTION();
@@ -334,7 +334,7 @@ meAssetLoadStage meAssetLoader::meAssetWaitForLoadstage(
 }
 
 meTaskGraph meAssetRequestLoadTemplate(
-	MAID* assetIdents, 
+	MAID* assetIdents,
 	u32 numAssets,
     meAssetOnAssetLoadCb cb)
 {
@@ -377,7 +377,7 @@ meTaskGraph meAssetRequestLoadTemplate(
 			jobData.ident = assetIdent;
 			jobData.loader = loader;
 			jobData.cb = cb;
-			auto fn = [jobData, &assetSystem](tf::Subflow& subflow) 
+			auto fn = [jobData, &assetSystem](tf::Subflow& subflow)
 			{
 				ME_PROFILE_FUNCTION();
 				meAsset* asset = meAssetTryGetTemplate(jobData.ident);
@@ -420,7 +420,7 @@ meTaskGraph meAssetRequestLoadTemplate(
 }
 
 bool meAssetWaitUntilLoadstage(
-	meSpanTyped<MAID> assetIdents, 
+	meSpanTyped<MAID> assetIdents,
 	meAssetLoadStage loadStage)
 {
 	ME_PROFILE_FUNCTION();
@@ -479,7 +479,7 @@ meTaskGraph meAssetRequestWriteTemplate(
 			jobData.ident = assetIdent;
 			jobData.loader = loader;
 			jobData.cb = onWriteCb;
-			auto fn = [jobData, &assetSystem](tf::Subflow& flow) 
+			auto fn = [jobData, &assetSystem](tf::Subflow& flow)
 			{
 				ME_PROFILE_FUNCTION();
 				meAsset* asset = meAssetTryGetTemplate(jobData.ident);
@@ -522,7 +522,7 @@ meTaskGraph meAssetRequestImport(
         jobData.file = tuplet::get<0>(files[i]);
         jobData.type = tuplet::get<1>(files[i]);
         jobData.cb = onImportCb;
-        auto fn = [jobData, &assetSystem](tf::Subflow& subflow) 
+        auto fn = [jobData, &assetSystem](tf::Subflow& subflow)
         {
             ME_PROFILE_FUNCTION();
             meAssetLoader* loader = meAssetTypeIsValid(jobData.type) ? assetSystem.assetLoaders[jobData.type] : nullptr;
@@ -679,6 +679,8 @@ bool meAssetLoader::meAssetWrite(meAsset& asset)
 	void* assetData = content.get();
 	StringView diskPath = meAssetIndexGetFilesystemPath(asset.id);
 	StringView assetPath = meAssetGetAbsPathForResource(diskPath);
+	StringView assetPayloadPath = StringFormatTmp(STRING_FMT ".payload", STRING_VAARGS(assetPath));
+
 	meAllocator* tempAllocator = GetTLScratch();
 	SerializationContext ctx = {};
 	ctx.mode = meSerializationMode_Text;
@@ -695,6 +697,12 @@ bool meAssetLoader::meAssetWrite(meAsset& asset)
 	if (!meOSWriteFileContentAtomic(assetPath, assetSerializedString.data, assetSerializedString.len))
 	{
 		LOG_ERROR(Asset, "Failed to write asset to file. filename = {}\nassetString = {}", LogSV(assetPath), LogSV(assetSerializedString));
+		return false;
+	}
+	meSpan assetPayloadBuffer(ctx.payload);
+	if (!meOSWriteFileContentAtomic(assetPayloadPath, assetPayloadBuffer.data, assetPayloadBuffer.size))
+	{
+		LOG_ERROR(Asset, "Failed to write asset payload to file. filename = {}", LogSV(assetPayloadPath));
 		return false;
 	}
 	return true;
@@ -778,7 +786,7 @@ meSerializedHeader* meSerializeTryGetSerializedHeader(
 }
 
 StringView meAssetEnsurePathHasGoodExtension(
-    const StringView& assetPath, 
+    const StringView& assetPath,
     meAssetType inputType)
 {
     meAssetType guessedType = meAssetFindAssetTypeFromFilepath(assetPath);
@@ -790,6 +798,6 @@ StringView meAssetEnsurePathHasGoodExtension(
     // chop off the extension and add the proper one to the end
     s32 firstDot = FindInString(assetPath, STRING_LIT("."));
     StringView noExtStr = firstDot != -1 ? assetPath.OffsetView(firstDot) : assetPath;
-    return StringFormatTmp(STRING_FMT "." STRING_FMT ME_ASSET_EXTENSION, 
+    return StringFormatTmp(STRING_FMT "." STRING_FMT ME_ASSET_EXTENSION,
         STRING_VAARGS(noExtStr), STRING_VAARGS(meAssetFileExtFromType(inputType)));
 }

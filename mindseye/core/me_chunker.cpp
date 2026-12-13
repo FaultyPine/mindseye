@@ -1,4 +1,5 @@
 #include "core/me_chunker.h"
+#include "reflector/reflection_types.h"
 
 // TODO: Get rid of json. It's not a great format for engine data assets.
 #include <external/json.hpp>
@@ -45,9 +46,15 @@ namespace
     }
 }
 
-meChunker::meChunker(meSerializationMode serializationMode, Pass pass, meAllocator* allocator, meSpan data)
+meChunker::meChunker(
+    meSerializationMode serializationMode,
+    Pass pass,
+    meAllocator* allocator,
+    meSpan data,
+    chunkerPredicate predicate)
     : m_serializationMode(serializationMode)
     , m_pass(pass)
+    , m_fieldPredicate(predicate)
 {
     ME_ASSERT(m_serializationMode == meSerializationMode_Binary || m_serializationMode == meSerializationMode_Text);
     if (m_serializationMode == meSerializationMode_Binary)
@@ -181,11 +188,6 @@ void meChunker::DoBinaryVoid(void* data, u32 size)
         SetMeasureMode();
     }
 
-    if (!predicate(this, data, size))
-    {
-        return;
-    }
-
     switch (m_pass)
     {
         case Pass::Write:   ME_MEMCPY(m_binary.cursor, data, size); break;
@@ -303,7 +305,7 @@ void meChunker::EndObject()
 
 bool meChunker::Field(const meTypeDescriptorMember& member)
 {
-    if (!predicate(this, member.data, member.field.size))
+    if (m_fieldPredicate && !m_fieldPredicate(this, member))
     {
         return true;
     }
@@ -314,11 +316,11 @@ bool meChunker::Field(const meTypeDescriptorMember& member)
     return DoTextField(member.field.name);
 }
 
-void meChunker::EndField()
+void meChunker::EndField(const meTypeDescriptorMember& member)
 {
     if (m_serializationMode == meSerializationMode_Text)
     {
-        DoTextEndField();
+        DoTextEndField(member);
     }
 }
 
@@ -481,8 +483,12 @@ bool meChunker::DoTextField(StringView name)
     return true;
 }
 
-void meChunker::DoTextEndField()
+void meChunker::DoTextEndField(const meTypeDescriptorMember& member)
 {
+    if (m_fieldPredicate && !m_fieldPredicate(this, member))
+    {
+        return;
+    }
     PopTextCurrent();
 }
 
