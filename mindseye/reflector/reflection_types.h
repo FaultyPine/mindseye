@@ -20,7 +20,6 @@ struct SerializationContext
 	// Leave empty for SerializeBlocking, which allocates with allocator.
 	// Fill this in for deserialization and deep copy
 	meSpan dest = {};
-	meSpan payload = {};
 	// Deserialization status and input hash. Asset loaders also supply the owner MAID here.
 	meSerializeResult* outResult = nullptr;
 	// the object at the entry point

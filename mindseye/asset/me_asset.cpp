@@ -678,7 +678,6 @@ bool meAssetLoader::meAssetWrite(meAsset& asset)
 	void* assetData = content.get();
 	StringView diskPath = meAssetIndexGetFilesystemPath(asset.id);
 	StringView assetPath = meAssetGetAbsPathForResource(diskPath);
-	StringView assetPayloadPath = StringFormatTmp(STRING_FMT ".payload", STRING_VAARGS(assetPath));
 
 	meAllocator* tempAllocator = GetTLScratch();
 	SerializationContext ctx = {};
@@ -694,11 +693,6 @@ bool meAssetLoader::meAssetWrite(meAsset& asset)
 	if (!meOSWriteFileContentAtomic(assetPath, ctx.dest.data, ctx.dest.size))
 	{
 		LOG_ERROR(Asset, "Failed to write asset to file. filename = {}", LogSV(assetPath));
-		return false;
-	}
-	if (ctx.payload.size && !meOSWriteFileContentAtomic(assetPayloadPath, ctx.payload.data, ctx.payload.size))
-	{
-		LOG_ERROR(Asset, "Failed to write asset payload to file. filename = {}", LogSV(assetPayloadPath));
 		return false;
 	}
 	return true;

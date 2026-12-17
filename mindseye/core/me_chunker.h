@@ -29,10 +29,11 @@ bool meChunkerTests();
 struct meChunker
 {
     enum class Pass : u8 { Write, Read, Measure, Verify };
-    meChunker(Pass pass, meSpan data = {}, meChunker* payload = nullptr)
-        : m_pass(pass), m_data(data), m_payload(payload) {}
+    meChunker(Pass pass, meSpan data = {})
+        : m_pass(pass), m_initialPass(pass), m_data(data) {}
 
-    meChunker& Payload() { return m_payload ? *m_payload : *this; }
+    bool IsValid() const { return m_pass == m_initialPass; }
+
     meChunker(const meChunker&) = delete;
     meChunker& operator=(const meChunker&) = delete;
 
@@ -89,7 +90,7 @@ private:
     void DoBinaryVoid(void* data, u64 size);
 
     Pass m_pass;
+    Pass m_initialPass;
     meSpan m_data;
-    meChunker* m_payload;
     u64 m_offset = 0;
 };
