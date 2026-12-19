@@ -1,6 +1,12 @@
+#include "core/me_log.h"
 #include "me_hybrid_array.h"
 
 ME_DEFINE_LOG_CATEGORY(HybridArray);
+
+MEAPI void LogHybridArrayError(const char* message)
+{
+    LOG_ERROR(HybridArray, "{}", message);
+}
 
 void HybridArrayTests()
 {

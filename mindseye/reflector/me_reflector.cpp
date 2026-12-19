@@ -1,3 +1,5 @@
+#include "core/containers/me_map.h"
+#include "core/me_log.h"
 #include "platform/me_os.h"
 #include "core/me_arena.h"
 #include "core/me_filesystem.h"

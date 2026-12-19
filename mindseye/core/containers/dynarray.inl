@@ -2,7 +2,6 @@
 #include "dynarray.h"
 
 
-#include "core/me_log.h"
 #include "core/me_memory.h"
 
 #define ARRAY_CHECKS (1)
@@ -75,16 +74,15 @@ DynArray<T> DynArrayResize(DynArray<T> array, u32 newCapacity)
 
 template <typename T>
 bool DynArrayPushAt(
-	DynArray<T>& array, 
-	T* objs, 
-	u32 numObjs, 
+	DynArray<T>& array,
+	T* objs,
+	u32 numObjs,
 	u32 index)
 {
     DynArrayHeader* header = GetHeaderPointer(array);
 #if ARRAY_CHECKS
     if (index > header->size)
     {
-        LOG_FATAL(Default, "Tried to push element outside the bounds of a dynarray. index = {}  arr size = {}", index, header->size);
         return false;
     }
 #endif
@@ -144,7 +142,6 @@ void __DynArrayPopAt(DynArray<T>& array, u32 index, void* out)
 #if ARRAY_CHECKS
     if (index >= arrSize)
     {
-        LOG_FATAL(Default, "Tried to pop at invalid dynarray index. index = {}  arr size = {}", index, arrSize);
         return;
     }
 #endif
@@ -228,7 +225,6 @@ meAllocator* DynArrayGetAllocator(const DynArray<T>& array)
 
 inline void DynArrayTests()
 {
-    LOG_INFO(Default, "Testing DynArray...");
     DynArray<s32> arr = DynArrayCreate<s32>(GetDefaultAllocator());
     s32 x = 1;
     DynArrayPush(arr, x);
@@ -237,7 +233,7 @@ inline void DynArrayTests()
     DynArrayPush(arr, -1);
     DynArrayPush(arr, 2);
     ME_ASSERT(DynArrayGetSize(arr) == 3);
-        
+
     s32 expected[3] = {1,-1,2};
     for (int i = 0; i < 3; i++)
     {
@@ -249,7 +245,6 @@ inline void DynArrayTests()
     for (int i = 0; i < 4; i++)
     {
         ME_ASSERT(expected_2[i] == arr[i]);
-        LOG_INFO(Default, "{}",arr[i]);
     }
     ME_ASSERT(DynArrayGetCapacity(arr) == DynArrayDefaultCapacity);
     ME_ASSERT(DynArrayGetStride(arr) == sizeof(s32));
@@ -275,11 +270,8 @@ inline void DynArrayTests()
     ME_ASSERT(DynArrayGetSize(arr) == 0);
 
     s32 shouldntChange = 12345678;
-    LOG_INFO(Default, "Expecting two fatal errors here:");
     DynArrayPop(arr, shouldntChange);
     DynArrayPopAt(arr, 0, &shouldntChange);
     ME_ASSERT(shouldntChange == 12345678);
 
-    LOG_INFO(Default, "DynArray Tests complete");
 }
-

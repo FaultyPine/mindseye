@@ -1,3 +1,4 @@
+#include "core/me_log.h"
 #include "asset/me_asset_import_gltf.h"
 #include "core/me_app.h"
 #include "core/me_profile.h"

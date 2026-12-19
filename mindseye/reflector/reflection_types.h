@@ -4,7 +4,7 @@
 #include "core/me_core.h"
 #include "core/me_memory.h"
 #include "core/me_string.h"
-#include "core/containers/me_map.h"
+
 #include <type_traits>
 struct meTypeDescriptor;
 struct meSerializeResult;
@@ -96,6 +96,9 @@ typedef void (*meTypePushElementFn)(void* containerPtr, const meTypeDescriptor* 
 // Remove the element identified by key from the container.
 typedef void (*meTypeRemoveElementFn)(void* containerPtr, const meTypeDescriptor* fieldDesc, meContainerKey key);
 
+// For a simple example of how to populate a type descriptor field from reflection data,
+// see me_reflector.cpp and search for "isPayload"
+
 struct meTypeDescriptor
 {
 	String name = {};
@@ -141,6 +144,7 @@ struct meTypeDescriptor
     meTypeIterateContentFn iterateContentFn = nullptr;
     meTypePushElementFn pushElementFn = nullptr;
     meTypeRemoveElementFn removeElementFn = nullptr;
+
     bool isPayload = false;
 
 	bool operator==(const meTypeDescriptor& other) const
@@ -182,9 +186,6 @@ struct meTypeDescriptor
 	MEAPI void ConstructDefault(void* data) const;
 };
 
-typedef meMap<u64, meTypeDescriptor*> meTypeDescriptorRegistry;
-
-meTypeDescriptorRegistry& meTypeDescriptorGetRegistry();
 void meTypeDescriptorRegister(u64 typeHash, meTypeDescriptor* typeDesc);
 meTypeDescriptor* meTypeDescriptorFind(u64 typeHash);
 

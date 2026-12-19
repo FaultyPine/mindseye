@@ -1,7 +1,8 @@
 #pragma once
 
-#include "core/me_log.h"
 #include "core/me_memory.h"
+
+MEAPI void LogHybridArrayError(const char* message);
 
 constexpr u32 FIXEDGROWABLE_GROWTH_FACTOR = 2;
 template <typename T, u32 fixedSize>
@@ -14,7 +15,7 @@ static bool CheckArrayResize(HybridArray<T, fixedSize>& array)
         if (!allocator)
         {
             // if we tried to resize without an allocator, that's no good
-            LOG_ERROR(Default, "Tried to resize HybridArray with no allocator assigned!");
+            LogHybridArrayError("Tried to resize HybridArray with no allocator assigned!");
             return false;
         }
         u32 prevCapacity = array.capacity;
@@ -80,7 +81,7 @@ void HybridArray<T, fixedSize>::insert(const T& element, u32 index)
     }
     if (index >= internalSize)
     {
-        LOG_ERROR(Default, "Attempted to insert into HybridArray at invalid index");
+        LogHybridArrayError("Attempted to insert into HybridArray at invalid index");
         return;
     }
     u64 prevSize = internalSize++;
@@ -101,7 +102,7 @@ T HybridArray<T, fixedSize>::erase_and_fill(u32 index)
 {
     if (index >= internalSize)
     {
-        LOG_ERROR(Default, "attempted to erase invalid index");
+        LogHybridArrayError("attempted to erase invalid index");
         return {};
     }
     T tmp = at(index); // copy
@@ -116,7 +117,7 @@ T HybridArray<T, fixedSize>::erase(u32 index)
 {
     if (index >= internalSize)
     {
-        LOG_ERROR(Default, "attempted to erase invalid index");
+        LogHybridArrayError("attempted to erase invalid index");
         return {};
     }
     T tmp = at(index); // copy

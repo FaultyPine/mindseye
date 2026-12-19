@@ -42,14 +42,14 @@ constexpr static u32 MAID_ID_BITS = 48; // lower bits
 constexpr static u32 MAID_TYPE_BITS = 8; // top bits
 
 // Mindseye Asset ID
-struct MEREFLECT(type) 
+struct MEREFLECT(type)
 MAID
 {
 	// TODO: for shipping builds, we can pack things, or give more bits to the id
 	// for debugging, it's nice to have two separate things
 	u32 id = U32_INVALID_ID;
 	u32 type = U32_INVALID_ID;
-	
+
     MAID() = default;
     MAID(u64 id, meAssetType type);
 	template <meAssetType T>
@@ -66,10 +66,10 @@ MAID
 		m.SetID(U32_INVALID_ID);
 		return m;
 	}
-    operator bool() const 
+    operator bool() const
 	{
 		meAssetType type = (meAssetType)GetType();
-		return GetID() != U32_INVALID_ID && type < NUM_ASSET_TYPES && type > MABadData; 
+		return GetID() != U32_INVALID_ID && type < NUM_ASSET_TYPES && type > MABadData;
 	}
     operator u64() const
     {
@@ -117,20 +117,21 @@ struct MEREFLECT(type) meSerializedHeader
 	u32 typeNameHash = 0;
 	u32 payloadSize = 0;
 	MAID assetHeader = {};
-	MAID parentAsset = {};
 	DynArray<MAID> dependencies = {};
-    // for binary template asset inheritance. Imposes a limit of this many fields in an asset struct. 
-    meBitArray<128> isSetFields = {};
+	// TODO: data inheritance
+	//MAID parentAsset = {};
+    // for binary template asset inheritance. Imposes a limit of this many fields in an asset struct.
+    //meBitArray<128> isSetFields = {};
 };
 
 enum meAssetLoadStage
 {
-    Unloaded = 0, 
-	Loading, 
+    Unloaded = 0,
+	Loading,
 	Compiling,
-	Loaded, 
-	Unloading, 
-	
+	Loaded,
+	Unloading,
+
 	LoadStageCount
 };
 
@@ -151,7 +152,7 @@ inline StringView meAssetGetAssetHeaderFieldName()
 // storing both the "load-time" and "usage-time" information, this is meant to be
 // both serialized, and also used for loading at runtime. This is what will be in the fields
 // of asset definitions. I.E. when a "scene" asset references a "mesh" asset, use this structure
-struct MEREFLECT(type, Serializer="meAssetSerializerFn", Deserializer="meAssetDeserializerFn", Equals="meAssetEqualsFn") 
+struct MEREFLECT(type, Serializer="meAssetSerializerFn", Deserializer="meAssetDeserializerFn", Equals="meAssetEqualsFn")
 meAsset
 {
     // refers to a template asset on disk
@@ -162,16 +163,16 @@ meAsset
 	meResource runtimeHandle = ME_RESOURCE_INVALID;
 	MEREFLECT(exclude)
     meAssetLoadStage loadStage = Unloaded;
-    
+
     // keep a ref to the asset content that's stored in the resource pool so even if someone frees it from the pool, we keep it around for ourselves
     // your not meant to directly access the asset content through this
 	MEREFLECT(exclude) meSharedPtr<void> runtimeContent = {};
-	
+
     meSharedPtr<meBaseAsset> GetRuntimeContent() {  return std::static_pointer_cast<meBaseAsset>(runtimeContent); }
 
     bool IsTemplateAsset() const { return runtimeHandle.type == meResourceType_TemplateAsset; }
 
-	meAsset(const MAID identifier) : 
+	meAsset(const MAID identifier) :
 		id(identifier)
 	{}
 	meAsset(const MAID identifier, meAssetLoadStage stage) :
@@ -186,7 +187,7 @@ meAsset
 			loadStage = Loaded;
 		}
 	}
-	// can be initialized as a usage-only concept. 
+	// can be initialized as a usage-only concept.
 	// I.E. Generating meshes/etc on-the-fly without an associated on-disk asset.
 	meAsset(meResource resource, meAssetType type) : runtimeHandle(resource)
 	{
@@ -206,7 +207,7 @@ meAsset
         return !(*this == b);
     }
 
-	bool isLoaded() const 
+	bool isLoaded() const
 	{
 		return runtimeHandle && loadStage == Loaded;
 	}
@@ -248,7 +249,7 @@ meTypedAsset : public meAsset
 {
     static constexpr meAssetType AssetType = AssetTypeV;
     meTypedAsset() : meAsset(MAID::Of<AssetTypeV>()) {}
-    meTypedAsset(const meAsset& other) : meAsset(other) 
+    meTypedAsset(const meAsset& other) : meAsset(other)
     {
         ME_ASSERT(other.id.GetType() == AssetTypeV);
     }
@@ -275,13 +276,13 @@ struct meAssetLoader
 	virtual bool meAssetWrite(meAsset&);
 	virtual void meAssetOnLoad(meAsset&) {}
 	meAssetLoadStage meAssetWaitForLoadstage(
-		meSpanTyped<MAID> assets, 
+		meSpanTyped<MAID> assets,
 		meAssetLoadStage);
 	meAssetLoadStage meAssetWaitForLoadstage(
-		const MAID&, 
+		const MAID&,
 		meAssetLoadStage);
 
-	meAssetLoader(meTypeDescriptor* typedesc, meResourcePoolBase* pool, meAssetType type) 
+	meAssetLoader(meTypeDescriptor* typedesc, meResourcePoolBase* pool, meAssetType type)
 	: assetTypeDesc(typedesc), resourcePool(pool), assetType(type)
 	{}
 
@@ -318,15 +319,16 @@ void meAssetTeardown(EngineContext* engine);
 void meAssetRegisterLoader(meAssetLoader* loader);
 
 // creates a default-constructed instance of an asset type (and assigns it a proper guid and all that)
+// TODO: allow passing an optional parent asset
 MEAPI meAsset meAssetCreateNewAsset(
-    meAssetType type, 
+    meAssetType type,
     meResourceType resourceType,
     StringView templateFilename = {});
 
 typedef void(*meAssetOnAssetLoadCb)(const meAsset&);
 
 MEAPI meTaskGraph meAssetRequestLoadTemplate(
-	MAID* assetIdents, 
+	MAID* assetIdents,
 	u32 numAssets = 1,
     meAssetOnAssetLoadCb cb = nullptr);
 
@@ -376,7 +378,7 @@ meSerializedHeader* meSerializeTryGetSerializedHeader(
 StringView meAssetFileExtFromType(meAssetType type);
 
 StringView meAssetEnsurePathHasGoodExtension(
-    const StringView& assetPath, 
+    const StringView& assetPath,
     meAssetType inputType);
 
 inline bool meAssetTypeIsValid(meAssetType type)

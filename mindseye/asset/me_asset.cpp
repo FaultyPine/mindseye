@@ -1,3 +1,4 @@
+#include "core/me_log.h"
 #include "core/thread/me_thread.h"
 #include "core/me_serialize.h"
 #include "core/me_app.h"
@@ -11,6 +12,7 @@
 #include "core/me_string.h"
 #include "core/me_filesystem.h"
 #include "core/me_event.h"
+#include "reflector/reflection_types.h"
 
 ME_DEFINE_LOG_CATEGORY(Asset);
 
@@ -675,7 +677,9 @@ bool meAssetLoader::meAssetWrite(meAsset& asset)
 	{
 		content = pool->GetShared(asset.runtimeHandle);
 	}
-	void* assetData = content.get();
+
+	meBaseAsset* assetData = (meBaseAsset*)content.get();
+	ME_ASSERT(assetData->header.magic == ME_BINARY_SERIALIZED_MAGIC);
 	StringView diskPath = meAssetIndexGetFilesystemPath(asset.id);
 	StringView assetPath = meAssetGetAbsPathForResource(diskPath);
 

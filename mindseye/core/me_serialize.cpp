@@ -1,5 +1,7 @@
+#include "core/me_log.h"
 #include "me_serialize.h"
 
+#include "core/me_scope_exit.h"
 #include "reflector/reflection_types.h"
 #include "platform/me_os.h"
 #include "core/me_math.h"

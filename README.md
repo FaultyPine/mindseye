@@ -20,24 +20,14 @@ These advantages make sense, but im one person and sticking to binary ser makes 
 
 
 ### Current focus
-asset system:
-- BOOKMARK:
-    - actually... do we need binary child files? We definitely do if we're serializing assets to text. But i've just removed text serialization, so we're storing in binary now.
-        could an asset not even have a metadata/payload at all? 
-        yeah, i think so. We should still treat metadata and payload *fields* as logically separate, but they can live in the same file.
-    -  remove payload sidecar file, have metadata & payload in one file but allow logically separating the two
-
-- isset fields populated in binary serialization
-    - then template asset inheritance works in binary ser mode too
-                
-
-- recursive asset import (i.e. import a gltf scene also imports the meshes/textures/materials in it)
-- binary serialization consumed by the runtime. only editor tools consume the text serialization
 
 ============================
 
 ### Roadmap
-- asset system
+asset system:
+  - isset fields populated in binary serialization
+      - then template asset inheritance works in binary ser mode too
+  - recursive asset import (i.e. import a gltf scene also imports the meshes/textures/materials in it)
 - console command system - use CompileRun to codegen function<->console command bindings (also use for cmdline args handlers?)
 - ECS
     - Assets could be entities too! It sounds like that was the case in the original Theif engine

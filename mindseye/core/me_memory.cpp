@@ -1,3 +1,4 @@
+#include "core/me_log.h"
 #include "core/me_app.h"
 #include "core/me_arena.h"
 #include "me_memory.h"

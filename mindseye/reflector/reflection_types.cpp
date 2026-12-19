@@ -1,4 +1,5 @@
 
+#include "core/containers/me_map.h"
 #include "reflection_types.h"
 #include "core/me_string.h"
 #include "core/me_math.h"
@@ -37,7 +38,9 @@ void meTypeDescriptor::ConstructDefault(void* data) const
 	}
 }
 
-meTypeDescriptorRegistry& meTypeDescriptorGetRegistry()
+typedef meMap<u64, meTypeDescriptor*> meTypeDescriptorRegistry;
+
+static meTypeDescriptorRegistry& meTypeDescriptorGetRegistry()
 {
 	static meTypeDescriptorRegistry* registry = MENEW(GetDefaultAllocator(), meTypeDescriptorRegistry);
 	return *registry;
