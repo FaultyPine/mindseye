@@ -249,13 +249,18 @@ inline void DynArrayTests()
     ME_ASSERT(DynArrayGetCapacity(arr) == DynArrayDefaultCapacity);
     ME_ASSERT(DynArrayGetStride(arr) == sizeof(s32));
 
-    for (int i = 0; i < 20; i++)
+    u32 expectedCapacity = DynArrayDefaultCapacity;
+    for (s32 i = 0; i < 20; i++)
     {
+        if (DynArrayGetSize(arr) == expectedCapacity)
+        {
+            expectedCapacity *= DYNARRAY_GROWTH_FACTOR;
+        }
         DynArrayPush(arr, i);
+        ME_ASSERT(DynArrayGetCapacity(arr) == expectedCapacity);
     }
 
     ME_ASSERT(DynArrayGetSize(arr) == 24);
-    ME_ASSERT(DynArrayGetCapacity(arr) == 40);
 
     s32 lastElem;
     DynArrayPop(arr, lastElem);
@@ -273,5 +278,5 @@ inline void DynArrayTests()
     DynArrayPop(arr, shouldntChange);
     DynArrayPopAt(arr, 0, &shouldntChange);
     ME_ASSERT(shouldntChange == 12345678);
-
+    DynArrayDestroy(arr);
 }
