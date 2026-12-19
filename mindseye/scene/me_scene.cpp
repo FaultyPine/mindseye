@@ -158,11 +158,7 @@ struct meSceneAssetLoader : public meAssetLoader
 		if (FindInString(sceneFilePath, STRING_LIT(".gltf")) != -1 ||
 			FindInString(sceneFilePath, STRING_LIT(".glb")) != -1)
 		{
-            meAsset newAsset{};
-			if (meAssetImportGltfScene(newAsset, importThis))
-            {
-                return meAssetWrite(newAsset);
-            }
+            return meAssetImportGltfScene(importThis);
 		}
         return false;
     }

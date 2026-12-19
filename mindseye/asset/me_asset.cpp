@@ -1,4 +1,5 @@
 #include "core/me_log.h"
+#include "core/me_scope_exit.h"
 #include "core/thread/me_thread.h"
 #include "core/me_serialize.h"
 #include "core/me_app.h"
@@ -580,7 +581,13 @@ bool meAssetLoader::meAssetCompile(meAsset& asset)
     ctx.allocator = resourcePool->GetPayloadAllocator();
     ctx.dest = meSpan(asset.runtimeContent.get(), assetTypeDesc->size);
     ctx.outResult = &result;
-    DeserializeFromFileBlocking(assetPath, ctx);
+    meMemoryMappedFile mapping;
+    if (!meOSMapFile(mapping, assetPath, OSFileFlags_OnlyIfExists | OSFileFlags_ScopedFile | OSFileFlags_ReadOnly))
+    {
+        return false;
+    }
+    ctx.source = meSpan(mapping.ptr, mapping.size);
+    DeserializeBlocking(ctx);
     if (!result)
     {
         return false;
@@ -683,7 +690,17 @@ bool meAssetLoader::meAssetWrite(meAsset& asset)
 	StringView diskPath = meAssetIndexGetFilesystemPath(asset.id);
 	StringView assetPath = meAssetGetAbsPathForResource(diskPath);
 
-	meAllocator* tempAllocator = GetTLScratch();
+	// Binary payloads can exceed the fixed thread scratch arena.
+    // BOOKMARK: TODO: linked list of arenas so overflowing one can allocate another
+        // scratch arena reset would deallocate the extra ones
+    meAllocator* tempAllocator = GetDefaultAllocator();
+    DynArray<MAID>& dependencies = assetData->header.dependencies;
+    DynArray<MAID> previousDependencies = dependencies;
+    dependencies = {};
+    ME_ON_SCOPE_EXIT([&]() {
+        DynArrayDestroy(dependencies);
+        dependencies = previousDependencies;
+    });
 	SerializationContext ctx = {};
 	ctx.typeDesc = assetTypeDesc;
 	ctx.allocator = tempAllocator;
@@ -694,6 +711,7 @@ bool meAssetLoader::meAssetWrite(meAsset& asset)
 		LOG_ERROR(Asset, "Failed to serialize asset {}", LogSV(assetPath));
 		return false;
 	}
+	ME_ON_SCOPE_EXIT([&]() { MEFREE(tempAllocator, ctx.dest.data); });
 	if (!meOSWriteFileContentAtomic(assetPath, ctx.dest.data, ctx.dest.size))
 	{
 		LOG_ERROR(Asset, "Failed to write asset to file. filename = {}", LogSV(assetPath));

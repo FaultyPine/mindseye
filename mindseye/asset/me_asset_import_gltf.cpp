@@ -1,38 +1,35 @@
 #include "core/me_log.h"
 #include "asset/me_asset_import_gltf.h"
+#include "asset/me_asset_index.h"
 #include "core/me_app.h"
-#include "core/me_profile.h"
+#include "core/containers/me_blocklist.h"
+#include "core/containers/me_map.h"
 #include "external/stb/stb_image.h"
 #include "external/cgltf.h"
 #include "render/me_material.h"
 #include "render/me_mesh.h"
 #include "render/me_texture.h"
 #include "scene/me_scene.h"
-#include "core/me_scope_exit.h"
 
 ME_DEFINE_LOG_CATEGORY(AssetImportGltf);
 
-static cgltf_material GenerateDummyGLTFMaterial()
-{
-    cgltf_material mat;
-    ME_MEMCLEAR(&mat, sizeof(mat));
-    #pragma clang diagnostic push
-    #pragma clang diagnostic ignored "-Wwritable-strings"
-    mat.name = "NoMaterial";
-    #pragma clang diagnostic pop
-    return mat;
-}
-
-String AssetNameFromImportFilename(StringView path)
+static String AssetNameFromImportFilename(StringView path)
 {
     StringView filename = meFsGetFileFromFullPath(path);
-    StringView fileNoExt = meFsRemoveExt(filename);
-    return fileNoExt;
+    String name = meFsRemoveExt(filename);
+    for (u64 i = 0; i < name.len; ++i)
+    {
+        if (name.data[i] == '.')
+        {
+            name.data[i] = '_';
+        }
+    }
+    return name;
 }
 
-static bool ImportDestinationAvailable(StringView name, meAssetType type)
+static bool ImportDestinationAvailable(StringView filename)
 {
-    String path = meAssetGetAbsPathForResource(meAssetEnsurePathHasGoodExtension(name, type));
+    String path = meAssetGetAbsPathForResource(filename);
     OSFileReference file;
     file.InitWithoutOpening(path);
     if (meOSFileExists(file))
@@ -43,377 +40,447 @@ static bool ImportDestinationAvailable(StringView name, meAssetType type)
     return true;
 }
 
-bool meAssetImportGltfTexture(
-    meTexture& texture, 
-    StringView gltfResPath, 
-    const cgltf_image& image)
+static bool DecodeImage(meTexture& texture, meAllocator* allocator, meSpan bytes)
 {
-    ME_PROFILE_FUNCTION();
-    // not supporting embedded texture data rn
-    if (!image.uri || image.buffer_view || FindInString(StringFromCString(image.uri), STRING_LIT("data:")) == 0)
+    if (!bytes || bytes.size > INT_MAX)
     {
         return false;
     }
-    StringView directory = gltfResPath;
-    StringView path = StringFormatTmp("%.*s/%s", STRING_VAARGS(directory), image.uri);
-    OSFileReference file;
-    if (!meOSOpenFile(file, path, OSFileFlags_OnlyIfExists | OSFileFlags_ReadOnly | OSFileFlags_ScopedFile))
-    {
-        return false;
-    }
-    ScopedAllocation bytes(meOSGetFileSize(file), GetDefaultAllocator());
-    if (!meOSReadFileContents(file, bytes, bytes.size))
-    {
-        return false;
-    }
-    s32 width = 0, height = 0, channels = 0;
-    u8* pixels = stbi_load_from_memory((u8*)bytes.data, bytes.size, &width, &height, &channels, STBI_rgb_alpha);
+    s32 width, height;
+    u8* pixels = stbi_load_from_memory((u8*)bytes.data, (s32)bytes.size, &width, &height, nullptr, STBI_rgb_alpha);
     if (!pixels)
     {
-        LOG_ERROR(AssetImportGltf, "Failed to decode image {}: {}", LogSV(path), stbi_failure_reason());
+        LOG_ERROR(AssetImportGltf, "Failed to decode image: {}", stbi_failure_reason());
         return false;
     }
     texture.width = width;
     texture.height = height;
-    texture.buffer.cpuData = MEALLOC(meTextureGetPool().GetPayloadAllocator(), (u64)width * height * 4);
+    texture.buffer.cpuData = MEALLOC(allocator, (u64)width * height * 4);
     ME_MEMCPY(texture.buffer.cpuData.data, pixels, texture.buffer.cpuData.size);
     stbi_image_free(pixels);
     return true;
 }
 
-bool meAssetImportGltfMaterial(
-    meMaterial& material, 
-    StringView gltfResPath, 
-    const cgltf_material& gltfMaterial)
+static bool ImportImage(meTexture& texture, meAllocator* allocator, StringView directory, const cgltf_image& image)
 {
-    ME_PROFILE_FUNCTION();
-    StringCopy(StringView(material.name, meMaterial::MEMATERIAL_MAX_NAME_LEN), StringFromCString(gltfMaterial.name));
-    material.textureHandles[Diffuse] = meTextureGetPool().plainWhite1x1;
-    // TODO: the other meMaterialTextureTypes...
-    if (gltfMaterial.has_pbr_metallic_roughness)
+    if (image.buffer_view)
     {
-        meTexturePool& textures = meTextureGetPool();
-        meTextureID textureHandle = textures.Load({.resourceType = meResourceType_InstanceAsset});
-        meTexture& texture = textures.Get(textureHandle);
-        const cgltf_texture* image = gltfMaterial.pbr_metallic_roughness.base_color_texture.texture;
-        bool success = true;
-        if (image && image->image)
-        {
-            success = meAssetImportGltfTexture(texture, gltfResPath, *image->image);
-            StringCopy(StringView(texture.name, meTexture::METEXTURE_MAX_NAME_LEN), StringFromCString(image->name));
-        }
-        else
-        {
-            const float* rgba = gltfMaterial.pbr_metallic_roughness.base_color_factor;
-            u32* pixel = MEALLOC(textures.GetPayloadAllocator(), sizeof(u32));
-            *pixel = PackFloatsToU32(rgba[0], rgba[1], rgba[2], rgba[3]);
-            texture.buffer.cpuData = meSpan(pixel, sizeof(u32));
-            texture.width = texture.height = 1;
-            StringCopy(StringView(texture.name, meTexture::METEXTURE_MAX_NAME_LEN), STRING_LIT("Static Color Texture"));
-        }
-        if (success)
-        {
-            meAsset textureAsset(textureHandle, MATexture);
-            textureAsset.runtimeContent = textures.GetShared(textureHandle);
-            success = meAssetSystemGet().assetLoaders[MATexture]->meAssetPrepareCompiledData(textureAsset);
-        }
-        if (success)
-        {
-            material.textureHandles[Diffuse] = meTypedAsset<MATexture>(meAsset(textureHandle, MATexture));
-        }
-        else
-        {
-            textures.Destroy(textureHandle);
-        }
+        meSpan bytes(cgltf_buffer_view_data(image.buffer_view), image.buffer_view->size);
+        return DecodeImage(texture, allocator, bytes);
     }
-    return true;
-}
-
-bool meAssetImportGltfMesh(
-    meMesh& outMesh, 
-    StringView gltfResPath, 
-    const cgltf_mesh& inMesh)
-{
-    ME_PROFILE_FUNCTION();
-    meMaterialPool& materialPool = meMaterialGetPool();
-    meMeshPool& meshPool = meMeshPoolGet();
-    meAllocator* meshPayloadAllocator = meshPool.GetPayloadAllocator();
-
-    outMesh.name = String(StringFromCString(inMesh.name), meshPayloadAllocator);
-    BoundingBox& meshBounds = outMesh.meshBounds;
-    for (u64 meshPrimIdx = 0; meshPrimIdx < inMesh.primitives_count; meshPrimIdx++)
-    {
-        const cgltf_primitive& prim = inMesh.primitives[meshPrimIdx];
-        meMaterialID materialHandle = materialPool.Load({.resourceType = meResourceType_InstanceAsset});
-        meAsset materialAsset(materialHandle, MAMaterial);
-        materialAsset.runtimeContent = materialPool.GetShared(materialHandle);
-        cgltf_material fallback = GenerateDummyGLTFMaterial();
-        if (!meAssetImportGltfMaterial(materialPool.Get(materialHandle), gltfResPath, prim.material ? *prim.material : fallback))
-        {
-            materialPool.Destroy(materialHandle);
-            return false;
-        }
-        outMesh.material = meTypedAsset<MAMaterial>(materialAsset);
-        // attribs like position, texcoords, normals
-        for (u64 attributeIdx = 0; attributeIdx < prim.attributes_count; attributeIdx++)
-        {
-            const cgltf_attribute& attrib = prim.attributes[attributeIdx];
-            StringView attribName = StringView(attrib.name, CStringLength(attrib.name));
-            if (attrib.type == cgltf_attribute_type_position)
-            {
-                const cgltf_accessor* accessor = attrib.data;
-                u64 stride = sizeof(f32) * 3;
-                u64 dataSize = stride * accessor->count;
-                Allocation allocation = MEALLOC(meshPayloadAllocator, dataSize);
-                Allocation bumper = allocation;
-                for (u64 posIdx = 0; posIdx < accessor->count; posIdx++)
-                {
-                    cgltf_accessor_read_float(accessor, posIdx, bumper, 3);
-                    meshBounds.min = glm::min(meshBounds.min, glm::make_vec3((float*)bumper.data));
-                    meshBounds.max = glm::max(meshBounds.max, glm::make_vec3((float*)bumper.data));
-                    bumper = bumper.Subspan(stride);
-                }
-                outMesh.vertBuffer.cpuData = allocation;
-            }
-            else if (attrib.type == cgltf_attribute_type_normal)
-            {
-                const cgltf_accessor* accessor = attrib.data;
-                u64 stride = sizeof(f32) * 3;
-                u64 dataSize = stride * accessor->count;
-                Allocation allocation = MEALLOC(meshPayloadAllocator, dataSize);
-                Allocation bumper = allocation;
-                for (u64 posIdx = 0; posIdx < accessor->count; posIdx++)
-                {
-                    cgltf_accessor_read_float(accessor, posIdx, bumper, 3);
-                    bumper = bumper.Subspan(stride);
-                }
-                outMesh.normBuffer.cpuData = allocation;
-            }
-            else if (attrib.type == cgltf_attribute_type_tangent)
-            {
-            }
-            else if (attrib.type == cgltf_attribute_type_texcoord)
-            {
-                const cgltf_accessor* accessor = attrib.data;
-                u64 stride = sizeof(f32) * 2;
-                u64 dataSize = stride * accessor->count;
-                Allocation allocation = MEALLOC(meshPayloadAllocator, dataSize);
-                Allocation bumper = allocation;
-                for (u64 posIdx = 0; posIdx < accessor->count; posIdx++)
-                {
-                    cgltf_accessor_read_float(accessor, posIdx, bumper, 2);
-                    bumper = bumper.Subspan(stride);
-                }
-                outMesh.texcoordBuffer.cpuData = allocation;
-            }
-        }
-
-        // indices
-        if (prim.indices)
-        {
-            const cgltf_accessor* accessor = prim.indices;
-            u64 stride = accessor->stride;
-            u64 indicesMemSize = accessor->count * stride;
-            Allocation indicesMemory = MEALLOC(meshPayloadAllocator, indicesMemSize);
-            u8* indicesBumper = (u8*)indicesMemory.data;
-            meMeshVertexLayoutType indexLayoutType = meMeshVertexLayoutType_Index16;
-            switch (accessor->component_type)
-            {
-            case cgltf_component_type_r_16u:
-                indexLayoutType = meMeshVertexLayoutType_Index16;
-                break;
-            case cgltf_component_type_r_32u:
-                indexLayoutType = meMeshVertexLayoutType_Index32;
-                break;
-            default:
-                ME_ASSERT(false && "Unsupported index buffer stride");
-                break;
-            }
-            for (u64 idx = 0; idx < accessor->count; idx++)
-            {
-                u32 readIdx = (u32)cgltf_accessor_read_index(accessor, idx);
-                switch (accessor->component_type)
-                {
-                case cgltf_component_type_r_8u:
-                    *(u8*)indicesBumper = (u8)readIdx;
-                    break;
-                case cgltf_component_type_r_16u:
-                    *(u16*)indicesBumper = (u16)readIdx;
-                    break;
-                case cgltf_component_type_r_32u:
-                    *(u32*)indicesBumper = (u32)readIdx;
-                    break;
-                default:
-                    // Handle error
-                    break;
-                }
-                indicesBumper += stride;
-            }
-            outMesh.idxBuffer.cpuData = indicesMemory;
-            outMesh.indexLayout = indexLayoutType;
-        }
-    }
-    return true;
-}
-
-
-bool meAssetImportGltfMesh(
-    meAsset& outAsset, 
-    OSFileReference& importThis)
-{
-    ME_ASSERT(!importThis.HasOpenFile());
-    meMeshPool& pool = meMeshPoolGet();
-
-    String newAssetName = AssetNameFromImportFilename(importThis.GetPath());
-    if (!ImportDestinationAvailable(newAssetName, MAMesh))
+    if (!image.uri)
     {
         return false;
     }
-    outAsset = meAssetCreateNewAsset(meAssetType::MAMesh, meResourceType::meResourceType_TemplateAsset, newAssetName);
-    meMesh& outMesh = pool.Get(outAsset);
-    
-    String resourcePathAbs = importThis.GetPath();
+
+    StringView uri = StringFromCString(image.uri);
+    if (FindInString(uri, STRING_LIT("data:")) == 0)
+    {
+        StringView marker = STRING_LIT(";base64,");
+        s32 offset = FindInString(uri, marker);
+        if (offset < 0)
+        {
+            return false;
+        }
+        char* data = image.uri + offset + marker.len;
+        u64 length = CStringLength(data);
+        if (!length || length % 4)
+        {
+            return false;
+        }
+        u64 size = length / 4 * 3 - (data[length - 1] == '=') - (data[length - 2] == '=');
+        cgltf_options options = {};
+        void* bytes = nullptr;
+        if (cgltf_load_buffer_base64(&options, size, data, &bytes) != cgltf_result_success)
+        {
+            return false;
+        }
+        bool ok = DecodeImage(texture, allocator, meSpan(bytes, size));
+        MEFREE(GetDefaultAllocator(), bytes);
+        return ok;
+    }
+
+    String filename = uri;
+    cgltf_decode_uri(filename.data);
+    StringView path = StringFormatTmp("%.*s/%s", STRING_VAARGS(directory), filename.cstr());
     meMemoryMappedFile mapping;
-    if (!meOSMapFile(mapping, resourcePathAbs, (OSFileFlags_OnlyIfExists | OSFileFlags_ScopedFile | OSFileFlags_ReadOnly)))
+    if (!meOSMapFile(mapping, path, OSFileFlags_OnlyIfExists | OSFileFlags_ScopedFile | OSFileFlags_ReadOnly))
     {
         return false;
     }
-	meSpan gltfBuffer(mapping.ptr, mapping.size);
-
-    cgltf_options options = {};
-    meSharedPtr<cgltf_data> gltfData;
-
-    cgltf_result parseResult = {};
-    {
-        ME_PROFILE_SCOPE("cgltf_parse mesh");
-        cgltf_data* ptr = nullptr;
-        parseResult = cgltf_parse(&options, gltfBuffer.data, gltfBuffer.size, &ptr);
-        gltfData = meSharedPtr<cgltf_data>(ptr, cgltf_free);
-    }
-    if (parseResult == cgltf_result_success)
-    {
-        ME_PROFILE_SCOPE("cgltf_load_buffers mesh");
-        parseResult = cgltf_load_buffers(&options, gltfData.get(), resourcePathAbs.cstr());
-        if (parseResult != cgltf_result_success)
-        {
-            LOG_WARN(AssetImportGltf, "Failed to load gltf buffers from {}", LogSV(resourcePathAbs));
-            return false;
-        }
-    }
-    else
-    {
-        LOG_WARN(AssetImportGltf, "Failed to parse gltf from {}", LogSV(resourcePathAbs));
-        return false;
-    }
-
-    if (!gltfData->meshes_count)
-    {
-        return false;
-    }
-    if (gltfData->meshes_count > 1)
-    {
-        LOG_WARN(AssetImportGltf, "Loading a gltf mesh which contains multiple meshes will ignore all but the first mesh");
-    }
-    StringView gltfResPath = msFsGetDirFromPath(resourcePathAbs);
-    return meAssetImportGltfMesh(outMesh, gltfResPath, gltfData->meshes[0]);
+    return DecodeImage(texture, allocator, meSpan(mapping.ptr, mapping.size));
 }
 
-bool meAssetImportGltfScene(
-    meScene& outScene, 
-    StringView resourcePathAbs, 
-    const cgltf_scene& scene)
+static bool ImportGeometry(meMesh& out, meAllocator* allocator, const cgltf_primitive& prim)
 {
-    ME_PROFILE_FUNCTION();
-	DynArray<meTypedAsset<MAEntity>>& entities = outScene.entities;
-	StringView gltfResPath = msFsGetDirFromPath(resourcePathAbs);
-	meMeshPool& meshPool = meMeshPoolGet();
-	for (u64 nodeIdx = 0; nodeIdx < scene.nodes_count; nodeIdx++)
-	{
-		const cgltf_node& node = *scene.nodes[nodeIdx];
-		float nodeMatrix[16];
-		cgltf_node_transform_local(&node, nodeMatrix);
-		meTransform nodeTf = meTransform(glm::make_mat4(nodeMatrix));
-		meTypedAsset<MAEntity> entityAsset = meEntityCreateBlankInstance(StringFromCString(node.name));
-		meEntity& entity = meEntityGet(entityAsset);
-		entity.transform = nodeTf;
-		if (node.mesh)
-		{
-			const cgltf_mesh& gltfmesh = *node.mesh;
-			meMeshID meshHandle = meshPool.Load({.resourceType = meResourceType_InstanceAsset});
-            meAsset meshAsset(meshHandle, MAMesh);
-            meshAsset.runtimeContent = meshPool.GetShared(meshHandle);
-            // BOOKMARK: recursive asset import, dependent on binary child files impl...
-            if (!meAssetImportGltfMesh(meshPool.Get(meshHandle), gltfResPath, gltfmesh))
+    u64 vertices = 0;
+    for (u64 i = 0; i < prim.attributes_count; ++i)
+    {
+        cgltf_attribute& attr = prim.attributes[i];
+        if (attr.index != 0)
+        {
+            continue;
+        }
+        meGPUBuffer* buffer = nullptr;
+        u32 components = 3;
+        switch (attr.type)
+        {
+        case cgltf_attribute_type_position:
+            buffer = &out.vertBuffer;
+            break;
+        case cgltf_attribute_type_normal:
+            buffer = &out.normBuffer;
+            break;
+        case cgltf_attribute_type_texcoord:
+            buffer = &out.texcoordBuffer;
+            components = 2;
+            break;
+        default:
+            continue;
+        }
+        if (cgltf_num_components(attr.data->type) != components)
+        {
+            return false;
+        }
+        u64 count = attr.data->count * components;
+        float* values = MEALLOC(allocator, count * sizeof(float));
+        if (cgltf_accessor_unpack_floats(attr.data, values, count) != count)
+        {
+            return false;
+        }
+        buffer->cpuData = meSpan(values, count * sizeof(float));
+        if (buffer == &out.vertBuffer)
+        {
+            vertices = attr.data->count;
+            for (u64 j = 0; j < count; j += 3)
             {
-                meshPool.Destroy(meshHandle);
+                glm::vec3 pos = glm::make_vec3(values + j);
+                out.meshBounds.min = glm::min(out.meshBounds.min, pos);
+                out.meshBounds.max = glm::max(out.meshBounds.max, pos);
+            }
+        }
+    }
+    bool sparseIndices = prim.indices && prim.indices->is_sparse;
+    if (!vertices || sparseIndices)
+    {
+        return false;
+    }
+    u64 count = prim.indices ? prim.indices->count : vertices;
+    bool wide = vertices > 65535;
+    out.indexLayout = wide ? meMeshVertexLayoutType_Index32 : meMeshVertexLayoutType_Index16;
+    out.idxBuffer.cpuData = MEALLOC(allocator, count * (wide ? sizeof(u32) : sizeof(u16)));
+    for (u64 i = 0; i < count; ++i)
+    {
+        u64 index = prim.indices ? cgltf_accessor_read_index(prim.indices, i) : i;
+        if (wide)
+        {
+            ((u32*)out.idxBuffer.cpuData.data)[i] = (u32)index;
+        }
+        else
+        {
+            ((u16*)out.idxBuffer.cpuData.data)[i] = (u16)index;
+        }
+    }
+    return true;
+}
+
+struct GltfImport
+{
+    EngineContext& engine;
+    String name;
+    StringView directory;
+    meMap<const cgltf_image*, meAsset> textures = {};
+    meMap<const cgltf_material*, meAsset> materials = {};
+    meMap<const cgltf_primitive*, meAsset> meshes = {};
+    struct Pending
+    {
+        meAsset asset;
+        String path;
+    };
+    meBlockList<Pending> pending{GetDefaultAllocator()};
+
+    ~GltfImport()
+    {
+        // Force the next request through normal deserialization and GPU initialization.
+        for (Pending& item : pending)
+        {
+            meAssetUnloadBlocking(SPAN_FROM_TYPED_SINGLE(item.asset));
+        }
+    }
+
+    bool Write()
+    {
+        // Publish the root last, after all referenced files have been written.
+        for (u32 i = pending.size; i > 0; --i)
+        {
+            Pending& item = pending.get(i - 1);
+            meAsset& asset = item.asset;
+            meAssetLoader* loader = engine.assetSystem->assetLoaders[asset.id.GetType()];
+            meAssetIndexRegisterRelation(item.path, asset.id);
+            if (!loader->meAssetWrite(asset))
+            {
                 return false;
             }
-			meMesh& mesh = meshPool.Get(meshHandle);
-            entity.mesh = meshAsset;
-			entity.authoritativeBoundsOS = mesh.meshBounds; // may change due to anims. Default initialized to mesh bounds
-		}
-		DynArrayPush(entities, entityAsset);
-	}
-    return true;
+        }
+        return true;
+    }
+
+    bool Create(meAsset& asset, meAssetType type)
+    {
+        StringView path = name;
+        if (!pending.empty())
+        {
+            path = StringFormatTmp("%s_%u", name.cstr(), pending.size);
+        }
+        path = meAssetEnsurePathHasGoodExtension(path, type);
+        if (!ImportDestinationAvailable(path))
+        {
+            return false;
+        }
+        asset = meAssetCreateNewAsset(type, meResourceType_TemplateAsset);
+        pending.push({asset, path});
+        return true;
+    }
+
+    bool Texture(meTypedAsset<MATexture>& slot, const cgltf_texture_view& view)
+    {
+        if (!view.texture)
+        {
+            return true;
+        }
+        cgltf_image* image = view.texture->image;
+        if (!image)
+        {
+            return false;
+        }
+        meAsset& asset = textures[image];
+        if (!asset.isValid())
+        {
+            if (!Create(asset, MATexture))
+            {
+                return false;
+            }
+            meTexture& texture = engine.textureSystem->Get(asset);
+            char* imageName = image->name ? image->name : view.texture->name;
+            StringFormatIntoBuf(texture.name, "%s", imageName ? imageName : "Texture");
+            meAllocator* allocator = engine.textureSystem->GetPayloadAllocator();
+            if (!ImportImage(texture, allocator, directory, *image))
+            {
+                return false;
+            }
+        }
+        slot = asset;
+        return true;
+    }
+
+    bool Material(meTypedAsset<MAMaterial>& slot, const cgltf_material* source)
+    {
+        meAsset& asset = materials[source];
+        if (asset.isValid())
+        {
+            slot = asset;
+            return true;
+        }
+        if (!Create(asset, MAMaterial))
+        {
+            return false;
+        }
+        slot = asset;
+        meMaterial& material = engine.materialSystem->Get(asset);
+        StringFormatIntoBuf(material.name, "%s", source && source->name ? source->name : "Material");
+        meTypedAsset<MATexture>* slots = material.textureHandles;
+        if (source)
+        {
+            if (!Texture(slots[Diffuse], source->pbr_metallic_roughness.base_color_texture))
+            {
+                return false;
+            }
+            if (!Texture(slots[Normals], source->normal_texture))
+            {
+                return false;
+            }
+            if (!Texture(slots[Roughness], source->pbr_metallic_roughness.metallic_roughness_texture))
+            {
+                return false;
+            }
+            slots[Metallic] = slots[Roughness];
+            if (!Texture(slots[AO], source->occlusion_texture))
+            {
+                return false;
+            }
+            if (!Texture(slots[Emissive], source->emissive_texture))
+            {
+                return false;
+            }
+        }
+
+        glm::vec4 rgba(1.0f);
+        if (source && source->has_pbr_metallic_roughness)
+        {
+            rgba = glm::make_vec4(source->pbr_metallic_roughness.base_color_factor);
+        }
+        if (slots[Diffuse].isValid())
+        {
+            material.albedoTint = glm::vec3(rgba);
+            return true;
+        }
+
+        meAsset color;
+        if (!Create(color, MATexture))
+        {
+            return false;
+        }
+        meTexture& texture = engine.textureSystem->Get(color);
+        StringFormatIntoBuf(texture.name, "Base Color");
+        texture.width = texture.height = 1;
+        u32* pixel = MEALLOC(engine.textureSystem->GetPayloadAllocator(), sizeof(u32));
+        *pixel = PackFloatsToU32(rgba.r, rgba.g, rgba.b, rgba.a);
+        texture.buffer.cpuData = meSpan(pixel, sizeof(u32));
+        slots[Diffuse] = color;
+        return true;
+    }
+
+    bool Mesh(meAsset& asset, const cgltf_mesh& mesh, const cgltf_primitive& prim)
+    {
+        if (prim.type != cgltf_primitive_type_triangles || prim.has_draco_mesh_compression)
+        {
+            return false;
+        }
+        meMesh& out = engine.meshSystem->Get(asset);
+        meAllocator* allocator = engine.meshSystem->GetPayloadAllocator();
+        out.name = String(StringFromCString(mesh.name ? mesh.name : "Mesh"), allocator);
+        if (!Material(out.material, prim.material))
+        {
+            return false;
+        }
+
+        return ImportGeometry(out, allocator, prim);
+    }
+
+    bool Node(meScene& scene, const cgltf_node& node)
+    {
+        // Scene entities are flat and each holds one mesh with one material.
+        float world[16];
+        cgltf_node_transform_world(&node, world);
+        u64 count = node.mesh ? node.mesh->primitives_count : 1;
+        for (u64 i = 0; i < count; ++i)
+        {
+            meAsset asset;
+            if (!Create(asset, MAEntity))
+            {
+                return false;
+            }
+            meEntity& entity = engine.entityPool->Get(asset);
+            entity.name = StringFromCString(node.name ? node.name : "Entity");
+            entity.transform = meTransform(glm::make_mat4(world));
+            if (node.mesh)
+            {
+                cgltf_primitive& prim = node.mesh->primitives[i];
+                meAsset& mesh = meshes[&prim];
+                if (!mesh.isValid())
+                {
+                    if (!Create(mesh, MAMesh))
+                    {
+                        return false;
+                    }
+                    if (!Mesh(mesh, *node.mesh, prim))
+                    {
+                        return false;
+                    }
+                }
+                entity.mesh = mesh;
+                entity.authoritativeBoundsOS = engine.meshSystem->Get(mesh).meshBounds;
+            }
+            DynArrayPush(scene.entities, meTypedAsset<MAEntity>(asset.id));
+        }
+        for (u64 i = 0; i < node.children_count; ++i)
+        {
+            if (!Node(scene, *node.children[i]))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+};
+
+static bool ImportGltf(EngineContext& engine, OSFileReference& file, meAssetType type)
+{
+    String path = file.GetPath();
+    GltfImport import{engine, AssetNameFromImportFilename(path), msFsGetDirFromPath(path)};
+    meAsset out;
+
+    meMemoryMappedFile mapping;
+    if (!meOSMapFile(mapping, path, OSFileFlags_OnlyIfExists | OSFileFlags_ScopedFile | OSFileFlags_ReadOnly))
+    {
+        return false;
+    }
+    cgltf_options options = {};
+    cgltf_data* raw = nullptr;
+    if (cgltf_parse(&options, mapping.ptr, mapping.size, &raw) != cgltf_result_success)
+    {
+        return false;
+    }
+    meSharedPtr<cgltf_data> data(raw, cgltf_free);
+    if (cgltf_load_buffers(&options, raw, path.cstr()) != cgltf_result_success)
+    {
+        return false;
+    }
+    if (cgltf_validate(raw) != cgltf_result_success)
+    {
+        return false;
+    }
+
+    if (type == MAMesh)
+    {
+        if (!data->meshes_count || !data->meshes[0].primitives_count)
+        {
+            return false;
+        }
+        cgltf_mesh& mesh = data->meshes[0];
+        if (data->meshes_count > 1 || mesh.primitives_count > 1)
+        {
+            LOG_WARN(AssetImportGltf, "Mesh import uses the first primitive. Import as a scene for all meshes.");
+        }
+        if (!import.Create(out, type))
+        {
+            return false;
+        }
+        if (!import.Mesh(out, mesh, mesh.primitives[0]))
+        {
+            return false;
+        }
+    }
+    else if (type == MAScene)
+    {
+        cgltf_scene* source = data->scene ? data->scene : data->scenes;
+        if (!source)
+        {
+            return false;
+        }
+        if (!import.Create(out, type))
+        {
+            return false;
+        }
+        meScene& scene = engine.scenePool->Get(out);
+        for (u64 i = 0; i < source->nodes_count; ++i)
+        {
+            if (!import.Node(scene, *source->nodes[i]))
+            {
+                return false;
+            }
+        }
+    }
+
+    return import.Write();
 }
 
-
-bool meAssetImportGltfScene(
-    meAsset& outAsset, 
-    OSFileReference& importThis)
+bool meAssetImportGltfMesh(OSFileReference& file)
 {
-    ME_ASSERT(!importThis.HasOpenFile());
-    meScenePool& scenePool = meScenePoolGet();
+    return ImportGltf(*GetEngineCtx(), file, MAMesh);
+}
 
-    String newAssetName = AssetNameFromImportFilename(importThis.GetPath());
-    if (!ImportDestinationAvailable(newAssetName, MAScene))
-    {
-        return false;
-    }
-    outAsset = meAssetCreateNewAsset(meAssetType::MAScene, meResourceType::meResourceType_TemplateAsset, newAssetName);
-    meScene& outScene = scenePool.Get(outAsset);
-
-    String resourcePathAbs = importThis.GetPath();
-	meMemoryMappedFile mapping;
-    if (!meOSMapFile(mapping, resourcePathAbs, (OSFileFlags_OnlyIfExists | OSFileFlags_ScopedFile | OSFileFlags_ReadOnly)))
-    {
-        LOG_ERROR(AssetImportGltf, "Failed to open the file for importing " STRING_FMT, STRING_VAARGS(resourcePathAbs));
-        return false;
-    }
-	meSpan gltfBuffer(mapping.ptr, mapping.size);
-
-    cgltf_options options = {};
-    meSharedPtr<cgltf_data> gltfData{};
-
-	// parses the gltf json metadata
-    cgltf_result parseResult = {};
-	{
-		ME_PROFILE_SCOPE("cgltf_parse scene");
-        cgltf_data* ptr = nullptr;
-		parseResult = cgltf_parse(&options, gltfBuffer.data, gltfBuffer.size, &ptr);
-        gltfData = meSharedPtr<cgltf_data>(ptr, cgltf_free);
-	}
-    if (parseResult == cgltf_result_success)
-    {
-		// loads the external buffers (actual geo, textures, etc)
-		{
-			ME_PROFILE_SCOPE("cgltf_load_buffers scene");
-			parseResult = cgltf_load_buffers(&options, gltfData.get(), resourcePathAbs.cstr());
-		}
-		if (parseResult != cgltf_result_success)
-		{
-			LOG_WARN(AssetImportGltf, "Failed to load gltf buffers from {}", LogSV(resourcePathAbs));
-            return false;
-		}
-    }
-	else
-	{
-		LOG_WARN(AssetImportGltf, "Failed to parse gltf from {}", LogSV(resourcePathAbs));
-        return false;
-	}
-	if (!gltfData->scene)
-    {
-        return false;
-    }
-    return meAssetImportGltfScene(outScene, resourcePathAbs, *gltfData->scene);
+bool meAssetImportGltfScene(OSFileReference& file)
+{
+    return ImportGltf(*GetEngineCtx(), file, MAScene);
 }

@@ -175,11 +175,7 @@ struct meMeshAssetLoader : public meAssetLoader
         if (FindInString(importFileStr, STRING_LIT(".gltf")) != -1 ||
             FindInString(importFileStr, STRING_LIT(".glb")) != -1)
         {
-            meAsset newAsset{};
-			if (meAssetImportGltfMesh(newAsset, importThis))
-            {
-                return meAssetWrite(newAsset);
-            }
+            return meAssetImportGltfMesh(importThis);
         }
         return false;
     }

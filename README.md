@@ -16,6 +16,12 @@ Serialization:
 I initially was trying to support both text and binary asset serialization so assets could be textual for VCS and compiled to binary for runtime.
 Benefits of text: data is greppable, diffs/merging, somewhat human (and bot) readable at a glance.
 These advantages make sense, but im one person and sticking to binary ser makes things very simple. This is something for the future.
+Note: assets are currently a single binary file. I considered the typical metadata/N payload files split, but that I feel like there's a better way.
+So currently, assets are a single binary file, with metadata at front and payload data at the "back" of the binary.
+One advantage to splitting metadata/payload content for an asset is you can deduplicate the payload content across assets with the same payloads.
+But i feel like that's solving a simple problem with a complex solution. Instead, with this engine, you'd just make multiple asset types, and have one asset refer to another.
+Example: multiple sound assets want to refer to the same sound payload data. Just have a "sound" asset type with the metadata, that refers to another asset type "sound media" which contains the real bytes.
+Then there's no "bulk data" versus "metadata", it's all just assets. We can of course build on top of that, to do things like selectively loading parts of an asset's content for i.e. mip streaming
 
 
 
@@ -31,7 +37,6 @@ asset system:
 asset system:
   - isset fields populated in binary serialization
       - then template asset inheritance works in binary ser mode too
-  - recursive asset import (i.e. import a gltf scene also imports the meshes/textures/materials in it)
 - console command system - use CompileRun to codegen function<->console command bindings (also use for cmdline args handlers?)
 - ECS
     - Assets could be entities too! It sounds like that was the case in the original Theif engine
@@ -61,7 +66,7 @@ asset system:
             - mappings (shared mem, etc)
                 - same as files maybe? Have a engine structure we use instead of the raw os primitives (which i would've done anyway) which always does a lazy "am i valid" check on all operations and can reinitialize from some cached metadata about the mapping
             - graphics: all handled by "stateless" renderer, rendering-related memory should not be included in regular savestate stuff
-
+- log spam filter. Silence duplicate logs past ~3 consecutive dupes, and every 3 seconds print the number of consecutive duplicate logs we've silenced and reset the count.
 				
 					
 
