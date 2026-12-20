@@ -1,3 +1,4 @@
+#include "common/TracyApi.h"
 #include "core/me_log.h"
 #include "core/me_app.h"
 #include "me_editor.h"
@@ -334,7 +335,8 @@ void meEditorTick(EngineContext* engine)
                     if (ImGui::BeginMenu(assetTypeStr.cstr()))
                     {
                         // simple stupid thing for now, in the future: a typical asset browser or maybe something else
-                        for (const auto& [path, assetID] : meAssetIndexGetRO().pathToAssetsMap)
+                        auto pathToAssetsMap = meAssetIndexGetRO().pathToAssetsMap.access();
+                        for (const auto& [path, assetID] : *pathToAssetsMap)
                         {
                             if (assetID.GetType() != assetType) continue;
                             if (ImGui::MenuItem(path.cstr()))

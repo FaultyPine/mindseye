@@ -448,7 +448,8 @@ bool DrawAssetField(
 			}
 
 			const meAssetIndex& index = meAssetIndexGetRO();
-			for (auto& [id, path] : index.assetToPathMap)
+			auto assetToPathMap = index.assetToPathMap.access();
+			for (const auto& [id, path] : *assetToPathMap)
 			{
 				if (id.GetType() != assetType || !path) continue;
 

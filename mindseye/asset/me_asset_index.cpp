@@ -30,11 +30,12 @@ void meAssetIndexRecordDependency(MAID owner, MAID dep)
 		return;
 	}
 	meAssetIndex& assetIndex = meAssetIndexGet();
-	auto it = assetIndex.dependencyMap.find(owner);
-	if (it == assetIndex.dependencyMap.end())
+	auto depMap = assetIndex.dependencyMap.access();
+	auto it = depMap->find(owner);
+	if (it == depMap->end())
 	{
-		assetIndex.dependencyMap[owner] = DynArrayCreate<MAID>(GetDefaultAllocator());
-		it = assetIndex.dependencyMap.find(owner);
+		(*depMap)[owner] = DynArrayCreate<MAID>(GetDefaultAllocator());
+		it = depMap->find(owner);
 	}
 	DynArrayPush(it->second, dep);
 }
@@ -46,8 +47,9 @@ meSpanTyped<MAID> meAssetIndexGetDependencies(MAID owner)
 		return {};
 	}
 	meAssetIndex& assetIndex = meAssetIndexGet();
-	auto it = assetIndex.dependencyMap.find(owner);
-	if (it == assetIndex.dependencyMap.end())
+	auto depMap = assetIndex.dependencyMap.access();
+	auto it = depMap->find(owner);
+	if (it == depMap->end())
 	{
 		return {};
 	}
@@ -59,8 +61,9 @@ StringView meAssetIndexGetFilesystemPath(
 	const MAID& maid)
 {
 	meAssetIndex& assetIndex = meAssetIndexGet();
-	auto it = assetIndex.assetToPathMap.find(maid);
-	if (it != assetIndex.assetToPathMap.end())
+	auto assetToPathMap = assetIndex.assetToPathMap.access();
+	auto it = assetToPathMap->find(maid);
+	if (it != assetToPathMap->end())
 	{
 		return it->second;
 	}
@@ -76,8 +79,9 @@ MAID meAssetIndexGetMAIDFromPath(
 	}
 	StringView assetPath = meAssetGetRelPathForResource(path);
 	meAssetIndex& assetIndex = meAssetIndexGet();
-	auto it = assetIndex.pathToAssetsMap.find(assetPath);
-	if (it != assetIndex.pathToAssetsMap.end())
+	auto pathToAssetsMap = assetIndex.pathToAssetsMap.access();
+	auto it = pathToAssetsMap->find(assetPath);
+	if (it != pathToAssetsMap->end())
 	{
 		return it->second;
 	}
@@ -91,8 +95,9 @@ u32 meAssetIndexGetUniqueID(MAID maid)
         return 0;
     }
     meAssetIndex& assetIndex = meAssetIndexGet();
-	auto it = assetIndex.serializedUniqueIdentifiers.find(maid);
-	if (it != assetIndex.serializedUniqueIdentifiers.end())
+    auto serializedUniqueIdentifiers = assetIndex.serializedUniqueIdentifiers.access();
+	auto it = serializedUniqueIdentifiers->find(maid);
+	if (it != serializedUniqueIdentifiers->end())
 	{
 		return it->second;
 	}
@@ -118,8 +123,10 @@ void meAssetIndexRegisterRelation(
     }
 	meAssetIndex& assetIndex = meAssetIndexGet();
 	String pathCopy(path); // if path == assetToPathMap[maid] we need a temp copy or else we end up use-after-freeing this string mem
-	assetIndex.assetToPathMap[maid] = pathCopy;
-	assetIndex.pathToAssetsMap[pathCopy] = maid;
+	auto assetToPathMap = assetIndex.assetToPathMap.access();
+	auto pathToAssetsMap = assetIndex.pathToAssetsMap.access();
+	(*assetToPathMap)[maid] = pathCopy;
+	(*pathToAssetsMap)[pathCopy] = maid;
 }
 
 
@@ -129,7 +136,7 @@ meAssetType meAssetFindAssetTypeFromFilepath(
 	StringView filename = meFsGetFileFromFullPath(path);
 	s32 commonExt = FindInStringRev(filename, STRING_LIT(ME_ASSET_EXTENSION));
     // assumes the asset ext is the last extension
-	s32 idx = FindInStringRev(filename, STRING_LIT("."), 
+	s32 idx = FindInStringRev(filename, STRING_LIT("."),
 							  commonExt != -1 ? (filename.len - commonExt) : 0, StringOpFlags_IdxAfterNeedle);
 	if (idx != -1)
 	{
@@ -187,9 +194,15 @@ void OnFoundAssetFile(
 	}
 
     meOSAtomicUpdateU64(assetIndex.nextGeneratedAssetID, Math::Max(old, header.assetHeader.GetID()));
-	assetIndex.assetToPathMap[header.assetHeader] = filepath;
-	assetIndex.pathToAssetsMap[filepath] = header.assetHeader;
-	assetIndex.serializedUniqueIdentifiers[header.assetHeader] = HashBytesL((u8*)sourceData.data, sourceData.size);
+    {
+        auto assetToPathMap = assetIndex.assetToPathMap.access();
+        auto pathToAssetsMap = assetIndex.pathToAssetsMap.access();
+        auto serializedUniqueIdentifiers = assetIndex.serializedUniqueIdentifiers.access();
+
+    	(*assetToPathMap)[header.assetHeader] = filepath;
+    	(*pathToAssetsMap)[filepath] = header.assetHeader;
+    	(*serializedUniqueIdentifiers)[header.assetHeader] = HashBytesL((u8*)sourceData.data, sourceData.size);
+    }
 	for (DynArray_Foreach(header.dependencies, i))
 	{
 		meAssetIndexRecordDependency(header.assetHeader, header.dependencies[i]);
@@ -205,7 +218,7 @@ void meAssetIndexInitialize(EngineContext* engine)
 	engine->assetIndex = MENEW(&engine->engineArena, meAssetIndex);
 	meAssetIndex& assetIndex = meAssetIndexGet();
 	StringView dataDir = meAssetGetResourceDir();
-	StringView assetIndexFilePath = StringFormatTmp(STRING_FMT STRING_FMT STRING_FMT, 
+	StringView assetIndexFilePath = StringFormatTmp(STRING_FMT STRING_FMT STRING_FMT,
 		STRING_VAARGS(dataDir), STRING_VAARGS(meFsGetDirectorySeperator()), STRING_VAARGS(STRING_LIT(ME_ASSET_INDEX_FILE)));
 	OSFileReference assetIndexFile = {};
 	assetIndexFile.InitWithoutOpening(assetIndexFilePath);
@@ -219,7 +232,7 @@ void meAssetIndexInitialize(EngineContext* engine)
 	else
 	{
 		// init asset index from nothing
-		
+
 		// TODO: parallelize this whole thing!
 		OSFileReference dataDirectory = {};
 		dataDirectory.InitWithoutOpening(dataDir);
@@ -232,6 +245,7 @@ void meAssetIndexInitialize(EngineContext* engine)
 		// discover asset files
 		for (DynArray_Foreach(dataFiles, i))
 		{
+    		ME_PROFILE_SCOPE("[Asset index] Discover asset file");
 			const OSFileReference& file = dataFiles[i];
 			if (file.flags & OSFileFlags_IsDirectory)
 			{
@@ -258,4 +272,3 @@ void meAssetIndexInitialize(EngineContext* engine)
     #endif
     assetIndex.initialized = true;
 }
-

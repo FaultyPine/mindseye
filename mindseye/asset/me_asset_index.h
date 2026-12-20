@@ -4,14 +4,15 @@
 #include "core/containers/me_map.h"
 #include "core/containers/dynarray.h"
 #include "core/containers/me_span.h"
+#include "core/me_thread_protected_resource.h"
 // Main purpose: map MAID to asset path on disk
 
 struct meAssetIndex
 {
-	meMap<MAID, String> assetToPathMap = {};
-	meMap<String, MAID> pathToAssetsMap = {};
-	meMap<MAID, u32> serializedUniqueIdentifiers = {};
-	meMap<MAID, DynArray<MAID>> dependencyMap = {};
+	ThreadProtectedResource<meMap<MAID, String>> assetToPathMap = {};
+	ThreadProtectedResource<meMap<String, MAID>> pathToAssetsMap = {};
+	ThreadProtectedResource<meMap<MAID, u32>> serializedUniqueIdentifiers = {};
+	ThreadProtectedResource<meMap<MAID, DynArray<MAID>>> dependencyMap = {};
     meAtomicU64 nextGeneratedAssetID{};
     bool initialized = false;
 };

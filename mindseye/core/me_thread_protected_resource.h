@@ -1,8 +1,8 @@
 #include <mutex>
 #include <utility>
 
-template <typename T, typename Mutex = std::mutex>
-class ThreadProtectedResource 
+template <typename T, typename Mutex = std::recursive_mutex>
+class ThreadProtectedResource
 {
 private:
     T data;
@@ -10,9 +10,9 @@ private:
 
 public:
     template<typename... Args>
-    explicit ThreadProtectedResource(Args&&... args) : data(std::forward<Args>(args)...) {}
+    ThreadProtectedResource(Args&&... args) : data(std::forward<Args>(args)...) {}
 
-    class Accessor 
+    class Accessor
     {
     private:
         T& data_ref;
@@ -20,6 +20,7 @@ public:
 
     friend class ThreadProtectedResource;
         Accessor(T& d, Mutex& m) : data_ref(d), lock(m) {}
+        Accessor(const T& d, Mutex& m) : data_ref(const_cast<T&>(d)), lock(m) {}
 
     public:
         T* operator->() { return &data_ref; }
@@ -29,7 +30,11 @@ public:
     };
 
     // The only way to access the member forces you to take the lock
-    Accessor access() 
+    Accessor access()
+    {
+        return Accessor(data, mtx);
+    }
+    Accessor access() const
     {
         return Accessor(data, mtx);
     }

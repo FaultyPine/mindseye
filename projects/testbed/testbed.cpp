@@ -3,6 +3,10 @@
 #include "mindseye/render/me_mesh.h"
 #include "mindseye/editor/me_editor.h"
 
+// TODO:
+// 3D "hidden in plain sight" type minigame mashup
+//
+
 namespace
 {
 
@@ -33,7 +37,7 @@ void BuildPlayground(EngineContext* engine)
     if (DynArrayGetSize(scene.entities))
         return;
 
-    auto color = [](StringView name, float r, float g, float b) 
+    auto color = [](StringView name, float r, float g, float b)
     {
         return meMaterialCreateDefault(name, glm::vec3(r, g, b));
     };
