@@ -90,7 +90,7 @@ MAID
 	}
     inline void SetID(u64 id)
     {
-		ME_ASSERT(id <= ME_UINT_MAX);
+		ME_ASSERT(id <= ME_U32_MAX);
 		this->id = id;
     }
 

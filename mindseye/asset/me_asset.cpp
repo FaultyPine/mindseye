@@ -1,4 +1,5 @@
 #include "core/me_log.h"
+#include "core/me_memory.h"
 #include "core/me_scope_exit.h"
 #include "core/thread/me_thread.h"
 #include "core/me_serialize.h"
@@ -690,7 +691,6 @@ bool meAssetLoader::meAssetWrite(meAsset& asset)
 	StringView diskPath = meAssetIndexGetFilesystemPath(asset.id);
 	StringView assetPath = meAssetGetAbsPathForResource(diskPath);
 
-    ArenaTempScoped scratch = {ArenaTempInit((Arena*)GetTLScratch())};
     DynArray<MAID>& dependencies = assetData->header.dependencies;
     DynArray<MAID> previousDependencies = dependencies;
     dependencies = {};
@@ -700,7 +700,7 @@ bool meAssetLoader::meAssetWrite(meAsset& asset)
     });
 	SerializationContext ctx = {};
 	ctx.typeDesc = assetTypeDesc;
-	ctx.allocator = scratch.arena;
+	ctx.allocator = GetTLScratch();
 	ctx.source = meSpan(assetData, assetTypeDesc->size);
 	meSerializeResult res = SerializeBlocking(ctx);
 	if (res != meSerializeResult::SER_SUCCESS)

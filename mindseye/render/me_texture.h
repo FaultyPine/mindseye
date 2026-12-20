@@ -16,7 +16,7 @@ struct MEREFLECT(type) meTexture : public meBaseAsset
 	meGPUBuffer buffer = {};
 	MEREFLECT(exclude)
 	u64 sampler = U64_INVALID_ID;
-	u32 samplingFlags = ME_UINT_MAX;
+	u32 samplingFlags = ME_U32_MAX;
 	u32 width = 0;
     u32 height = 0;
 	bool IsValid() const { return buffer.IsValid() && sampler != U64_INVALID_ID; }

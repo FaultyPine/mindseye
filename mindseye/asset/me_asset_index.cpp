@@ -133,7 +133,7 @@ meAssetType meAssetFindAssetTypeFromFilepath(
 							  commonExt != -1 ? (filename.len - commonExt) : 0, StringOpFlags_IdxAfterNeedle);
 	if (idx != -1)
 	{
-		StringView extension = filename.OffsetView(idx, commonExt != -1 ? Math::Abs(commonExt - idx) : ME_INT_MAX);
+		StringView extension = filename.OffsetView(idx, commonExt != -1 ? Math::Abs(commonExt - idx) : ME_S32_MAX);
 		for (u32 type = MABadData; type < NUM_ASSET_TYPES; type++)
 		{
 			StringView typeExt = meAssetFileExtFromType((meAssetType)type);
