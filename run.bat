@@ -9,4 +9,4 @@ set root=%root:~0,-1%
 pushd %root%
 
 
-"build/driver.exe"
+"build/driver.exe" %*
