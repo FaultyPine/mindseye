@@ -286,7 +286,7 @@ void OnResize(HWND hwnd, UINT flag, int width, int height)
 }
 
 //WndProc function
-LRESULT CALLBACK WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam) 
+LRESULT CALLBACK WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
     EngineContext* ctx = GetEngineCtx();
 	if (!ctx->osData)
@@ -295,7 +295,7 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
 	}
 	OSStateView* osState = ctx->osData;
 
-    switch(msg) 
+    switch(msg)
     {
         case WM_DESTROY:
         {
@@ -351,12 +351,12 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
 				POINT pos = { (s32)osState->windowWidth / 2, (s32)osState->windowHeight / 2 };
 				ClientToScreen(hWnd, &pos);
 				SetCursorPos(pos.x, pos.y);
-				if (raw->data.mouse.usFlags == MOUSE_MOVE_RELATIVE) 
+				if (raw->data.mouse.usFlags == MOUSE_MOVE_RELATIVE)
 				{
 					glm::vec2 mouseDelta = glm::vec2(raw->data.mouse.lLastX, raw->data.mouse.lLastY);
 					osState->mouseState.mouseDelta = mouseDelta;
-				} 
-				else if (raw->data.mouse.usFlags == MOUSE_MOVE_ABSOLUTE) 
+				}
+				else if (raw->data.mouse.usFlags == MOUSE_MOVE_ABSOLUTE)
 				{
 					UNIMPLEMENTED();
 				}
@@ -379,7 +379,7 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
 			osState->mouseState.UpdateMouseScreenPos(mouseX, mouseY);
         }
         break;
-        case WM_LBUTTONDOWN: 
+        case WM_LBUTTONDOWN:
         { SET_BIT(osState->mouseState.buttons, meMouseButton::LBUTTON, true); break; }
         case WM_MBUTTONDOWN:
         { SET_BIT(osState->mouseState.buttons, meMouseButton::MBUTTON, true); break; }
@@ -405,8 +405,8 @@ void meOSCreateWindow(WindowCreationParams creationParams, EngineContext* engine
     const wchar_t* CLASS_NAME  = L"Mindseye";
     WNDCLASS wc = {};
 
-    // "Passing 0 retrieves the handle of the calling process, not the calling module. 
-    // If the library/framework is implemented as a DLL, you would end up with the wrong handle. 
+    // "Passing 0 retrieves the handle of the calling process, not the calling module.
+    // If the library/framework is implemented as a DLL, you would end up with the wrong handle.
     // Use the handle passed to DllMain() or DllEntryPoint() instead
     HINSTANCE hInstance = GetModuleHandle(0);
     wc.style = CS_HREDRAW | CS_VREDRAW;
@@ -424,7 +424,7 @@ void meOSCreateWindow(WindowCreationParams creationParams, EngineContext* engine
     // When you create a window, windows immediately fires a WM_SIZE event
     // this can create a discrepency between some window sizing logic.
     // We "adjust" the desired window size here to account for the Title Bar/any other window decorations
-    // so all systems see the same window size 
+    // so all systems see the same window size
     RECT rect;
     rect.left = 0;
     rect.top = 0;
@@ -440,11 +440,11 @@ void meOSCreateWindow(WindowCreationParams creationParams, EngineContext* engine
         dwStyle,
 
         // Size and position
-        CW_USEDEFAULT, CW_USEDEFAULT, 
+        CW_USEDEFAULT, CW_USEDEFAULT,
         rect.right - rect.left,      // Calculated Width
         rect.bottom - rect.top,      // Calculated Height,
 
-        NULL,       // Parent window    
+        NULL,       // Parent window
         NULL,       // Menu
         hInstance,  // Instance handle
         NULL        // Additional application data
@@ -480,7 +480,7 @@ void meOSTick(EngineContext* engine)
 	osState->mouseState.MouseInputTick();
 	osState->keyboardState.KeyboardInputTick();
 
-    while (PeekMessage(&msg, 0, 0, 0, PM_REMOVE)) 
+    while (PeekMessage(&msg, 0, 0, 0, PM_REMOVE))
     {
         if (msg.message == WM_QUIT)
         {
@@ -501,7 +501,7 @@ void meOSTick(EngineContext* engine)
 #endif
 
 	// hitting "tab" in the engine releases/captures your mouse cursor
-	if (osState->keyboardState.IsKeyJustPressed(VK_TAB)) 
+	if (osState->keyboardState.IsKeyJustPressed(VK_TAB))
 	{
 		bool cursorLocked = engine->osData->useRawInput; // TODO: make this a separate state thingy
         if (!cursorLocked)
@@ -560,7 +560,7 @@ void meOSFreeVirtualMemory(void* data)
 bool meOSHasStdout()
 {
     int descriptor = _fileno(stdout);
-    if (descriptor < 0) 
+    if (descriptor < 0)
     {
         return false;
     }
@@ -954,8 +954,8 @@ MEAPI FileTimestamps meOSGetFileTimestamps(
 }
 
 bool meOSOpenFile(
-	OSFileReference& file, 
-	StringView path, 
+	OSFileReference& file,
+	StringView path,
 	OSFileFlags flags)
 {
     ME_PROFILE_FUNCTION();
@@ -971,8 +971,8 @@ bool meOSOpenFile(
 	{
 		openMode = CREATE_ALWAYS;
 	}
-    file.fileHandle = CreateFileA(file.path, (flags & OSFileFlags_ReadOnly) ? GENERIC_READ : GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, 0, openMode, 
-                        FILE_ATTRIBUTE_NORMAL | 
+    file.fileHandle = CreateFileA(file.path, (flags & OSFileFlags_ReadOnly) ? GENERIC_READ : GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, 0, openMode,
+                        FILE_ATTRIBUTE_NORMAL |
                         (flags & OSFileFlags_Temporary ? FILE_ATTRIBUTE_TEMPORARY : 0) |
                         (flags & OSFileFlags_DeleteOnFileClose ? FILE_FLAG_DELETE_ON_CLOSE : 0)
                         , 0);
@@ -1068,7 +1068,7 @@ bool meOSReadDirectory(
     } while (FindNextFileA(hFind, &ffd) != 0);
 
     DWORD dwError = GetLastError();
-    if (dwError != ERROR_NO_MORE_FILES) 
+    if (dwError != ERROR_NO_MORE_FILES)
 	{
         LOG_ERROR(WindowsPlatform, "FindNextFile error. Error is {}\n", dwError);
 		return false;
@@ -1110,14 +1110,14 @@ StringView meOSGetWorkingDir()
 	{
 		ME_MEMCLEAR(workingDirBuffer, ME_PATH_MAX);
 		DWORD dwRet = GetCurrentDirectoryA(ME_PATH_MAX, workingDirBuffer);
-		if (dwRet == 0) 
+		if (dwRet == 0)
 		{
 			// failure
 			DWORD error = GetLastError();
 			LOG_ERROR(WindowsPlatform, "Failed to get working directory. Err {}", error);
 			return {};
-		} 
-		else if (dwRet > ME_PATH_MAX) 
+		}
+		else if (dwRet > ME_PATH_MAX)
 		{
 			// path is too long for the buffer
 			ME_ASSERT(false && "working dir is more than ME_PATH_MAX characters");
@@ -1130,7 +1130,7 @@ StringView meOSGetWorkingDir()
 	return result;
 }
 
-BOOL DirectoryExists(const char* dirPath) 
+BOOL DirectoryExists(const char* dirPath)
 {
     ME_PROFILE_FUNCTION();
     DWORD fileAttributes = GetFileAttributesA(dirPath);
@@ -1141,12 +1141,12 @@ BOOL DirectoryExists(const char* dirPath)
 }
 
 // Function to create a full directory path recursively
-bool CreateRecursiveDirectory(StringView path) 
+bool CreateRecursiveDirectory(StringView path)
 {
     ME_PROFILE_FUNCTION();
     // Make a mutable copy of the path. MAX_PATH is 260.
     char tempPath[MAX_PATH];
-    if (path.len >= MAX_PATH) 
+    if (path.len >= MAX_PATH)
 	{
         return false;
     }
@@ -1154,25 +1154,25 @@ bool CreateRecursiveDirectory(StringView path)
     StringCopy(StringView(tempPath, MAX_PATH), path);
 
     char* p = tempPath;
-    
+
     // Skip past drive letter (e.g., C:\)
-    if (p[0] && p[1] == ':' && p[2] == '\\') 
+    if (p[0] && p[1] == ':' && p[2] == '\\')
     {
         p += 3;
     }
-    
-    while (*p) 
+
+    while (*p)
     {
-        if (*p == '\\' || *p == '/') 
+        if (*p == '\\' || *p == '/')
         {
             *p = '\0'; // Temporarily terminate the string
-            
-            if (!DirectoryExists(tempPath)) 
+
+            if (!DirectoryExists(tempPath))
             {
-                if (!CreateDirectoryA(tempPath, NULL)) 
+                if (!CreateDirectoryA(tempPath, NULL))
                 {
                     DWORD error = GetLastError();
-                    if (error != ERROR_ALREADY_EXISTS) 
+                    if (error != ERROR_ALREADY_EXISTS)
                     {
                         // Handle error.
                         return FALSE;
@@ -1185,12 +1185,12 @@ bool CreateRecursiveDirectory(StringView path)
     }
 
     // Create the final directory in the path
-    if (!DirectoryExists(tempPath)) 
+    if (!DirectoryExists(tempPath))
     {
-        if (!CreateDirectoryA(tempPath, NULL)) 
+        if (!CreateDirectoryA(tempPath, NULL))
         {
             DWORD error = GetLastError();
-            if (error != ERROR_ALREADY_EXISTS) 
+            if (error != ERROR_ALREADY_EXISTS)
             {
                 return false;
             }
@@ -1212,7 +1212,7 @@ bool meOSFileExists(
     ME_PROFILE_FUNCTION();
 	DWORD dwAttrib = GetFileAttributesA(file.path);
 
-	return (dwAttrib != INVALID_FILE_ATTRIBUTES && 
+	return (dwAttrib != INVALID_FILE_ATTRIBUTES &&
 		!(dwAttrib & FILE_ATTRIBUTE_DIRECTORY));
 }
 
@@ -1272,6 +1272,7 @@ void meOSSetCursorState(
 	meOSCursorState state,
 	OSStateView& osState)
 {
+    osState.cursorState = state;
 	if (state == CAPTURED)
 	{
 		HWND hwnd = (HWND)osState.hwnd;
