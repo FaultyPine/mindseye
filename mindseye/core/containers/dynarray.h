@@ -134,7 +134,7 @@ template <typename T>
 u32 DynArrayGetStride(const DynArray<T>& array);
 
 template <typename T>
-meAllocator* DynArrayGetAllocator(DynArray<T>& array);
+meAllocator* DynArrayGetAllocator(const DynArray<T>& array);
 
 
 // ==========================================================================
