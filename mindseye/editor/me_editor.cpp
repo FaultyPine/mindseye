@@ -381,7 +381,8 @@ void meEditorTick(EngineContext* engine)
         {
             meExternalCommand cmd = {};
             cmd.type = meExternalCommandType_ChangeScene;
-            FilesystemPathPicker("Location of scene file", cmd.changeScene.path, FilePickerFileMustExist(true));
+            const char* filePattern = "*.scn*";
+            FilesystemPathPicker("Location of scene file", cmd.changeScene.path, FilePickerFileMustExist(true), SPAN_FROM_TYPED_SINGLE(filePattern));
             meSendExternalCommand(cmd);
         }
 

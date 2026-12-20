@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/containers/me_span.h"
 #include "mindseye/core/me_defines.h"
 #include "mindseye/core/me_memory.h"
 #include "platform/me_os.h"
@@ -18,9 +19,11 @@ meFsPath : public String
 // populates `out` with result of OS path picker window
 enum FilePickerFileMustExist : bool;
 bool FilesystemPathPicker(
-    const char* title, 
+    const char* title,
     String& out,
-    FilePickerFileMustExist fileMustExist);
+    FilePickerFileMustExist fileMustExist,
+    meSpanTyped<const char*> filterPatterns = {},
+    StringView defaultFileOrDir = {});
 
 bool meFsPathEditorRender(EditorRenderContext& ctx);
 

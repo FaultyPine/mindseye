@@ -11,19 +11,22 @@
 #pragma clang diagnostic pop
 
 bool FilesystemPathPicker(
-    const char* title, 
+    const char* title,
     String& out,
-    FilePickerFileMustExist fileMustExist)
+    FilePickerFileMustExist fileMustExist,
+    meSpanTyped<const char*> filterPatterns,
+    StringView defaultFileOrDir)
 {
     char* outFilename = nullptr;
+    const char* defaultFileOrDirCstr = defaultFileOrDir ? defaultFileOrDir.cstr() : nullptr;
     if (fileMustExist)
     {
         int allowMultipleFiles = 0;
-        outFilename = tinyfd_openFileDialog(title, nullptr, 0, nullptr, nullptr, allowMultipleFiles);
+        outFilename = tinyfd_openFileDialog(title, defaultFileOrDirCstr, filterPatterns.size, (char const * const *)filterPatterns.data, nullptr, allowMultipleFiles);
     }
     else
     {
-        outFilename = tinyfd_saveFileDialog(title, nullptr, 0, nullptr, nullptr);
+        outFilename = tinyfd_saveFileDialog(title, defaultFileOrDirCstr, filterPatterns.size, (char const * const *)filterPatterns.data, nullptr);
     }
     if (outFilename != nullptr)
     {
@@ -165,5 +168,3 @@ bool meFsRecursiveDirectoryWalk(
 	}
 	return success;
 }
-
-
