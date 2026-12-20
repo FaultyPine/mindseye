@@ -52,3 +52,6 @@ MEAPI void ArenaClear(Arena* arena);
 MEAPI void ArenaFreeAll(Arena* arena);
 MEAPI const char* ArenaGetName(Arena* arena);
 inline u64 ArenaGetFreeSpace(Arena* arena) { return arena->backing_mem_size - arena->offset; }
+
+
+void TestArenaOverflow();
