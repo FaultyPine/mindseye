@@ -3,7 +3,7 @@
 #include "platform/me_input.h"
 
 
-glm::vec3 meCamera::GetNormalizedLookDir() 
+glm::vec3 meCamera::GetNormalizedLookDir()
 {
 	glm::vec3 direction = glm::vec3(0);
 	direction.x = cos(glm::radians(yaw)) * cos(glm::radians(pitch));
@@ -13,13 +13,13 @@ glm::vec3 meCamera::GetNormalizedLookDir()
 }
 
 
-glm::mat4 meCamera::GetProjectionFromViewMatrix() const 
+glm::mat4 meCamera::GetProjectionFromViewMatrix() const
 {
-    if (projection == PERSPECTIVE) 
+    if (projection == PERSPECTIVE)
 	{
         return GetPerspectiveProjection();
     }
-    else 
+    else
 	{
         return GetOrthographicProjection();
     }
@@ -34,21 +34,21 @@ static u32 GetScreenHeight()
 	return GetEngineCtx()->osData->windowHeight;
 }
 
-glm::mat4 meCamera::GetOrthographicProjection() const 
+glm::mat4 meCamera::GetOrthographicProjection() const
 {
 	u32 screenWidth = GetScreenWidth();
 	u32 screenHeight = GetScreenHeight();
-    if (projection == PERSPECTIVE) 
+    if (projection == PERSPECTIVE)
 	{
-        return glm::ortho(0.0f, (f32)screenWidth, (f32)screenHeight, 0.0f, -1.0f, 1.0f); 
+        return glm::ortho(0.0f, (f32)screenWidth, (f32)screenHeight, 0.0f, -1.0f, 1.0f);
     }
-    else 
+    else
 	{
         return glm::ortho(-(f32)screenWidth / 2.0f, (f32)screenWidth / 2.0f, (f32)screenHeight / 2.0f, -(f32)screenHeight / 2.0f, -1.0f, 1.0f);
     }
 }
 
-glm::mat4 meCamera::GetPerspectiveProjection() const 
+glm::mat4 meCamera::GetPerspectiveProjection() const
 {
 	u32 screenWidth = GetScreenWidth();
 	u32 screenHeight = GetScreenHeight();
@@ -56,18 +56,18 @@ glm::mat4 meCamera::GetPerspectiveProjection() const
     if (screenHeight == 0)
     {
         aspect = 0.0f;
-    } 
+    }
     return glm::perspective(glm::radians(FOV), aspect, nearClip, farClip);
 }
 
-glm::mat4 meCamera::GetViewFromWorldMatrix() const 
+glm::mat4 meCamera::GetViewFromWorldMatrix() const
 {
     return glm::lookAt(cameraPos, cameraPos + cameraFront, cameraUp);
 }
 
-void meCamera::UpdateCameraWithUserInput(OSStateView& osState) 
+void meCamera::UpdateCameraWithUserInput(OSStateView& osState)
 {
-	if (!isControlledByUserInput || osState.userInputBlocked)
+	if (!isControlledByUserInput || osState.cursorState != CAPTURED)
 	{
 		return;
 	}
@@ -77,7 +77,7 @@ void meCamera::UpdateCameraWithUserInput(OSStateView& osState)
 
 	// after applying this frame's delta, reset
 	mouseInput.mouseDelta = glm::vec2(0);
-	
+
 	xoffset *= sensitivity;
 	yoffset *= sensitivity;
 
@@ -94,7 +94,7 @@ void meCamera::UpdateCameraWithUserInput(OSStateView& osState)
 		pitch = -89.0f;
 	}
 	cameraFront = GetNormalizedLookDir();
-    
+
 	meCamera& cam = *this;
 	meKeyboardInput& keyboardState = osState.keyboardState;
 	f32 cameraSpeed = cam.speed * GetDeltaTime();
@@ -106,30 +106,30 @@ void meCamera::UpdateCameraWithUserInput(OSStateView& osState)
 	{
         cam.cameraPos += cameraSpeed * glm::vec3(cam.cameraFront.x, 0.0, cam.cameraFront.z);
     }
-    if (keyboardState.IsKeyDown('S')) 
+    if (keyboardState.IsKeyDown('S'))
 	{
         cam.cameraPos -= cameraSpeed * glm::vec3(cam.cameraFront.x, 0.0, cam.cameraFront.z);
     }
 	glm::vec3 cameraRight = glm::normalize(glm::cross(cam.cameraFront, cam.cameraUp));
-    if (keyboardState.IsKeyDown('A')) 
+    if (keyboardState.IsKeyDown('A'))
 	{
         cam.cameraPos -= cameraRight * cameraSpeed;
     }
-    if (keyboardState.IsKeyDown('D')) 
+    if (keyboardState.IsKeyDown('D'))
 	{
         cam.cameraPos += cameraRight * cameraSpeed;
     }
-    if (keyboardState.IsKeyDown(VK_SPACE)) 
+    if (keyboardState.IsKeyDown(VK_SPACE))
 	{
         cam.cameraPos.y += cameraSpeed;
     }
-    if (keyboardState.IsKeyDown(VK_SHIFT)) 
+    if (keyboardState.IsKeyDown(VK_SHIFT))
 	{
         cam.cameraPos.y -= cameraSpeed;
     }
 }
 
-void meCamera::LookAt(glm::vec3 pos) 
+void meCamera::LookAt(glm::vec3 pos)
 {
     glm::vec3 forward = glm::normalize(pos - cameraPos);
     glm::vec3 side = glm::normalize(glm::cross(cameraUp, forward));

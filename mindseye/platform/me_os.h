@@ -28,7 +28,6 @@ struct OSStateView
 	u64 ticksPerSecond = 0;
 	u64 ticksAtAppStart = 0;
 	meOSCursorState cursorState = FREE;
-	bool userInputBlocked = false;
 	u64 GetTicksUsec() const;
 #ifdef OS_WINDOWS
     void* hwnd = nullptr;

@@ -231,8 +231,6 @@ bool meAssetEditorTick(AssetEditorContext& ctx)
 	if (rootChanged)
 		ctx.dirtyAssets[asset] = true;
 
-    ctx.isFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
-
 	ImGui::End();
 	return anyChanged;
 }

@@ -153,10 +153,8 @@ void RunEngine(EngineContext* engine)
         ME_PROFILE_SCOPE("Engine Frame");
 		f32 time = GetTimeSec();
 		engine->deltaTime = time - engine->lastFrameTime;
-		engine->renderer->BeginImguiContext();
         meOSTick(engine);
-        meFlushMainThreadCommands();
-        CheckForUserAppReload(engine);
+		engine->renderer->BeginImguiContext();
 		engine->userApp.ActiveCallbacks().updateFn(engine);
 		engine->sceneSystem->Tick(engine);
 		meEditorTick(engine);
@@ -164,10 +162,12 @@ void RunEngine(EngineContext* engine)
 		// each frame, "snapshot" all the data the renderer will need to render a given frame
 		CopyToRenderInput(engine, renderInput);
         void* renderedSceneHandle = engine->renderer->RenderScene(&renderInput);
+        meFlushMainThreadCommands();
         UNUSED(renderedSceneHandle);
 		engine->renderer->EndImguiContext();
 		engine->engineFrameAllocator.meClear();
 		GetTLScratch()->meClear(); // clear the main engine thread's scratch buffer every frame
+        CheckForUserAppReload(engine);
 		engine->lastFrameTime = time;
 		engine->frameCount++;
         ME_PROFILE_FRAME_MARKER();

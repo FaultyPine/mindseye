@@ -245,7 +245,7 @@ static void DrawAssetInspector(EditorContext& editor, InspectorWindow& inspector
 		bool didUserChangeSomething = assetTypeDesc && assetData && DrawStructFields(*assetTypeDesc, (u8*)assetData.get());
         if (didUserChangeSomething)
         {
-            // Not supporting template asset editing in the inspector - it's only for runtime stuff 
+            // Not supporting template asset editing in the inspector - it's only for runtime stuff
             if (assetName)
             {
                 LOG_INFO(Editor, "User edited runtime object {}", LogSV(assetName));
@@ -284,9 +284,6 @@ void meEditorTick(EngineContext* engine)
     }
 
 	meAssetEditorTick(editor.assetEditor);
-
-	// Camera updates happen after editor windows so input blocking is set in time
-    GetEngineCtx()->osData->userInputBlocked = editor.assetEditor.isFocused;
 	editor.editorCamera.UpdateCameraWithUserInput(*engine->osData);
 
 	// Notifications style setup
@@ -296,11 +293,11 @@ void meEditorTick(EngineContext* engine)
 	ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.10f, 0.10f, 0.10f, 1.00f)); // Background color
 	// Main rendering function
 	ImGui::RenderNotifications();
-	// Argument MUST match the amount of ImGui::PushStyleVar() calls 
+	// Argument MUST match the amount of ImGui::PushStyleVar() calls
 	ImGui::PopStyleVar(2);
-	// Argument MUST match the amount of ImGui::PushStyleColor() calls 
+	// Argument MUST match the amount of ImGui::PushStyleColor() calls
 	ImGui::PopStyleColor(1);
-   
+
 	ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 5.0f);
 	if (ImGui::BeginMainMenuBar())
 	{
@@ -395,8 +392,8 @@ void meEditorTick(EngineContext* engine)
         {
             scenePath = currentScenePath;
         }
-		
-		StringView rightAlignedText = StringFormatTmp("Avg framerate: %6.2f | %.*s | %.*s", 
+
+		StringView rightAlignedText = StringFormatTmp("Avg framerate: %6.2f | %.*s | %.*s",
             ImGui::GetIO().Framerate, STRING_VAARGS(engine->appConfig.appName), STRING_VAARGS(scenePath));
 		ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetColumnWidth() - ImGui::CalcTextSize(rightAlignedText.cstr()).x
 							 - ImGui::GetScrollX() - 2 * ImGui::GetStyle().ItemSpacing.x);

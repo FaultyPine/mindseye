@@ -13,7 +13,6 @@ struct AssetEditorContext
 	meAsset openAssets[16] = {};
 	u32 openAssetCount = 0;
 	bool isOpen = false;
-    bool isFocused = false;
 	bool needsNavigateToContent = false;
     meMap<MAID, bool> expandedAssets = {};
     meMap<meAsset, bool> dirtyAssets = {};
@@ -27,19 +26,19 @@ bool meAssetEditorTick(AssetEditorContext& ctx);
 // Generic editor type drawing
 
 bool DrawTypeDescriptorField(
-    const meTypeDescriptor& field, 
+    const meTypeDescriptor& field,
     u8* dataPtr,
 	AssetEditorContext* ctx = nullptr,
 	const meTypeDescriptor* parentType = nullptr);
 
 bool DrawStructFields(
-    const meTypeDescriptor& type, 
+    const meTypeDescriptor& type,
     u8* dataPtr,
 	AssetEditorContext* ctx = nullptr);
 
 bool DrawPrimitiveValue(
-    const meTypeDescriptor& type, 
-    u8* data, 
+    const meTypeDescriptor& type,
+    u8* data,
     const meTypeDescriptor* parentType = nullptr,
 	AssetEditorContext* ctx = nullptr);
 
