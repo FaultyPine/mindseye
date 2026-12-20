@@ -256,8 +256,72 @@ void InitializeEngineSystems(EngineContext* engine)
 
 }
 
+static void TestArenaOverflow()
+{
+    struct CountingAllocator : meAllocator
+    {
+        int live = 0;
+
+        Allocation meAlloc(u64 size) override
+        {
+            Allocation memory = GetDefaultAllocator()->meAlloc(size);
+            if (memory.data)
+            {
+                ++live;
+            }
+            return memory;
+        }
+
+        void meFree(void* memory) override
+        {
+            GetDefaultAllocator()->meFree(memory);
+            --live;
+        }
+    };
+
+    CountingAllocator allocator;
+    Arena arena = ArenaInit(64, "Overflow Test", &allocator);
+    ME_ON_SCOPE_EXIT([&]()
+    {
+        ArenaFreeAll(&arena);
+        ME_ASSERT(allocator.live == 0);
+    });
+
+    u8* first = (u8*)ArenaAlloc(&arena, 64);
+    ME_MEMCPY(first, "Overflow Test", sizeof("Overflow Test"));
+    first[63] = 42;
+    ME_ASSERT(allocator.live == 1);
+
+    u8* second = (u8*)ArenaAlloc(&arena, 32);
+    ME_ASSERT(second);
+    if (!second)
+    {
+        return;
+    }
+    second[0] = 123;
+    ME_ASSERT(allocator.live > 1);
+
+    u8* oversized = (u8*)ArenaAlloc(&arena, 1024);
+    ME_ASSERT(oversized);
+    if (!oversized)
+    {
+        return;
+    }
+    oversized[0] = 7;
+    oversized[1023] = 9;
+    ME_ASSERT(first[63] == 42);
+    ME_ASSERT(second[0] == 123);
+
+    ArenaClear(&arena);
+    ME_ASSERT(allocator.live == 1);
+    ME_ASSERT(arena.offset == 0);
+    void* reused = ArenaAlloc(&arena, 64);
+    ME_ASSERT(reused == first);
+}
+
 void RunEngineTests(EngineContext* engine)
 {
+    TestArenaOverflow();
     meRelPtrTests();
     meChunkerTests();
     DynArrayTests();

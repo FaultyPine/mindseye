@@ -690,10 +690,7 @@ bool meAssetLoader::meAssetWrite(meAsset& asset)
 	StringView diskPath = meAssetIndexGetFilesystemPath(asset.id);
 	StringView assetPath = meAssetGetAbsPathForResource(diskPath);
 
-	// Binary payloads can exceed the fixed thread scratch arena.
-    // BOOKMARK: TODO: linked list of arenas so overflowing one can allocate another
-        // scratch arena reset would deallocate the extra ones
-    meAllocator* tempAllocator = GetDefaultAllocator();
+    ArenaTempScoped scratch = {ArenaTempInit((Arena*)GetTLScratch())};
     DynArray<MAID>& dependencies = assetData->header.dependencies;
     DynArray<MAID> previousDependencies = dependencies;
     dependencies = {};
@@ -703,7 +700,7 @@ bool meAssetLoader::meAssetWrite(meAsset& asset)
     });
 	SerializationContext ctx = {};
 	ctx.typeDesc = assetTypeDesc;
-	ctx.allocator = tempAllocator;
+	ctx.allocator = scratch.arena;
 	ctx.source = meSpan(assetData, assetTypeDesc->size);
 	meSerializeResult res = SerializeBlocking(ctx);
 	if (res != meSerializeResult::SER_SUCCESS)
@@ -711,7 +708,6 @@ bool meAssetLoader::meAssetWrite(meAsset& asset)
 		LOG_ERROR(Asset, "Failed to serialize asset {}", LogSV(assetPath));
 		return false;
 	}
-	ME_ON_SCOPE_EXIT([&]() { MEFREE(tempAllocator, ctx.dest.data); });
 	if (!meOSWriteFileContentAtomic(assetPath, ctx.dest.data, ctx.dest.size))
 	{
 		LOG_ERROR(Asset, "Failed to write asset to file. filename = {}", LogSV(assetPath));
