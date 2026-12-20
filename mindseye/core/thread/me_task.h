@@ -2,6 +2,7 @@
 
 #include "core/me_defines.h"
 #include "core/me_core.h"
+#include "core/thread/me_thread.h"
 
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wunknown-attributes"
@@ -23,11 +24,6 @@ struct meTaskGraph : public tf::Taskflow
     {
         return complete.valid() && complete.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
     }
-
-    void Wait(u64 timeoutMicroseconds = UINT64_MAX)
-    {
-        complete.wait_for(std::chrono::microseconds(timeoutMicroseconds));
-    }
 };
 
 struct meTaskManager : public tf::Executor
@@ -39,7 +35,7 @@ struct meTaskManager : public tf::Executor
     {
         Submit(graph, []{});
     }
-    
+
     // takes ownership of the passed in graph
     template <typename OnCompleteCallable>
     void Submit(meTaskGraph& graph, OnCompleteCallable&& complete)
@@ -47,5 +43,49 @@ struct meTaskManager : public tf::Executor
         ME_ASSERT(!graph.complete.valid() && "Task graphs can only be submitted once");
         // Transfer the task storage to the executor so the request can outlive its handle.
         graph.complete = run(meMove(graph), meMove(complete));
+    }
+
+    void Wait(meTaskGraph& graph)
+    {
+        if (this_worker_id() == -1)
+        {
+            graph.complete.wait();
+            return;
+        }
+
+        corun_until([&graph]()
+        {
+            return graph.IsComplete();
+        });
+    }
+
+    // Returns false on timeout. Workers check the deadline between tasks.
+    template <typename Predicate>
+    bool WaitUntil(Predicate predicate, u32 timeoutMs = UINT_MAX)
+    {
+        f64 deadlineUsec = GetTimeUsec() + timeoutMs * 1000.0;
+        bool completed = false;
+        auto shouldStop = [&]()
+        {
+            completed = predicate();
+            if (completed || timeoutMs == UINT_MAX)
+            {
+                return completed;
+            }
+            return GetTimeUsec() >= deadlineUsec;
+        };
+
+        if (this_worker_id() == -1)
+        {
+            while (!shouldStop())
+            {
+                meThreadSleep(1);
+            }
+        }
+        else
+        {
+            corun_until(shouldStop);
+        }
+        return completed;
     }
 };

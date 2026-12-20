@@ -600,6 +600,7 @@ bool meAssetDeserializerFn(const meTypeDescriptor& td, SerializationContext& ctx
 	}
 
     outAsset->id = templateMaid;
+    // we load assets lazily on access, so during deserialization, this is just a reference to the asset id and nothing is loaded
     outAsset->runtimeHandle = ME_RESOURCE_INVALID;
     outAsset->loadStage = Unloaded;
     if (ctx.outResult)

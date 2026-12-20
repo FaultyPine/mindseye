@@ -309,24 +309,33 @@ meAssetLoadStage meAssetLoader::meAssetWaitForLoadstage(
     meAssetLoadStage loadStage)
 {
 	ME_PROFILE_FUNCTION();
-    for (u32 i = 0; i < assets.size; i++)
-    {
+	meTaskManager& tasks = *meAssetSystemGet().assetCompilerTasks;
+	u32 timeoutMs = 3000;
+	for (u32 i = 0; i < assets.size; i++)
+	{
         MAID maid = assets[i];
-        meAsset* asset = meAssetTryGetTemplate(maid);
-        constexpr u32 maxAttempts = 1000;
-        u32 attempts = 0;
-        while (asset && asset->loadStage != loadStage && attempts++ < maxAttempts)
+        bool finished = tasks.WaitUntil([maid, loadStage]()
         {
-            meThreadSleep(1); // TMP
-            //GetAssetSystem().assetCompilerJobs.WaitOnJob(assetJobId);
-            asset = meAssetTryGetTemplate(maid);
+            meAsset* asset = meAssetTryGetTemplate(maid);
+            if (!asset)
+            {
+                return true;
+            }
+            return asset->loadStage == loadStage || asset->loadStage == Unloaded;
+        }, timeoutMs);
+        if (!finished)
+        {
+            LOG_WARN(Asset, "Timed out after {} ms waiting for asset {} to reach stage {}", timeoutMs,
+                LogSV(meAssetIndexGetFilesystemPath(maid)), (u32)loadStage);
+            return Unloaded;
         }
+        meAsset* asset = meAssetTryGetTemplate(maid);
         if (!asset || asset->loadStage != loadStage)
         {
             return Unloaded;
         }
-    }
-    return loadStage;
+	}
+	return loadStage;
 }
 
 meAssetLoadStage meAssetLoader::meAssetWaitForLoadstage(
@@ -407,7 +416,7 @@ meTaskGraph meAssetRequestLoadTemplate(
             assetSystem.assetCompilerTasks->Submit(graph);
             if (MEASSET_DEBUG_SINGLETHREADED_LOAD)
             {
-                graph.Wait();
+                assetSystem.assetCompilerTasks->Wait(graph);
             }
             return graph;
 		}
@@ -500,7 +509,7 @@ meTaskGraph meAssetRequestWriteTemplate(
             assetSystem.assetCompilerTasks->Submit(graph);
             if (MEASSET_DEBUG_SINGLETHREADED_LOAD)
             {
-                graph.Wait();
+                assetSystem.assetCompilerTasks->Wait(graph);
             }
             return graph;
 		}
@@ -545,7 +554,7 @@ meTaskGraph meAssetRequestImport(
         assetSystem.assetCompilerTasks->Submit(graph);
         if (MEASSET_DEBUG_SINGLETHREADED_LOAD)
         {
-            graph.Wait();
+            assetSystem.assetCompilerTasks->Wait(graph);
         }
         return graph;
 	}

@@ -1,3 +1,4 @@
+#include "asset/me_asset.h"
 #include "shaders/generated/main_lit_fs.sc.h"
 #include "shaders/generated/main_lit_vs.sc.h"
 #include "core/me_app.h"
@@ -46,22 +47,15 @@ struct meMaterialAssetLoader : public meAssetLoader
         }
         for (u32 i = 0; i < NUM_MATERIAL_TEXTURE_TYPES; i++)
         {
-            meTextureID textureHandle = material.textureHandles[i].runtimeHandle;
-            if (!textureHandle)
+            meAsset& textureAsset = material.textureHandles[i];
+            if (!textureAsset.isValid())
             {
                 continue;
             }
-            meTexturePool& textures = meTextureGetPool();
-            meAsset& textureAsset = material.textureHandles[i];
-            textureAsset.runtimeContent = textures.GetShared(textureHandle);
-            if (!meAssetSystemGet().assetLoaders[MATexture]->meAssetInitializeRuntime(textureAsset))
+            ScopedAssetLockW<meTexture> texture(textureAsset);
+            if (texture->sampler == U64_INVALID_ID)
             {
-                return false;
-            }
-            meTexture& texture = textures.Get(textureHandle);
-            if (texture.sampler == U64_INVALID_ID)
-            {
-                texture.sampler = RendererGetMain().CreateShaderUniform(
+                texture->sampler = RendererGetMain().CreateShaderUniform(
                     meMaterialGetTextureTypeName((meMaterialTextureType)i), UNIFORM_SAMPLER);
             }
         }
