@@ -690,6 +690,42 @@ StringView ParseReflectionMacroContent(CXCursor cr, CXTranslationUnit &tu)
     return macroContents;
 }
 
+void InheritCallbacks(meReflectedType& derived, CXType baseType, ClangParsingContext& ctx)
+{
+    CXCursor declaration = clang_getTypeDeclaration(clang_getCanonicalType(baseType));
+    if (!DoesDeclarationHaveReflectionAnnotation(declaration, ctx))
+    {
+        return;
+    }
+    meReflectedType base = {};
+    StringView metadata = ParseReflectionMacroContent(declaration, *ctx.tu);
+    ApplyReflectionMetadata(base, metadata);
+    if (!derived.serializerFnName)
+    {
+        derived.serializerFnName = base.serializerFnName;
+    }
+    if (!derived.deserializerFnName)
+    {
+        derived.deserializerFnName = base.deserializerFnName;
+    }
+    if (!derived.equalsFnName)
+    {
+        derived.equalsFnName = base.equalsFnName;
+    }
+    if (!derived.editorRenderFnName)
+    {
+        derived.editorRenderFnName = base.editorRenderFnName;
+    }
+    if (!derived.destroyFnName)
+    {
+        derived.destroyFnName = base.destroyFnName;
+    }
+    if (!derived.deepCopyFnName)
+    {
+        derived.deepCopyFnName = base.deepCopyFnName;
+    }
+}
+
 StringView ParseReflectionMacroOp(StringView macroContent)
 {
     u64 start = 0;
@@ -795,6 +831,8 @@ void OnFindInterestingDecl(CXCursor cr, CXCursor parent, CXClientData clientData
                     return CXChildVisit_Continue;
                 ClangParsingContext& ctx = *(ClangParsingContext*)clientData;
                 CXType baseType = clang_getCursorType(cr);
+                meReflectedType* derived = GetReflectedType(parent, ctx.allocator, ctx);
+                InheritCallbacks(*derived, baseType, ctx);
                 ctx.childrenTargetOverride = parent;
                 clang_Type_visitFields(baseType, VisitStructureFields, clientData);
                 ctx.childrenTargetOverride = clang_getNullCursor();
