@@ -7,6 +7,7 @@
 
 #include "asset/me_asset.h"
 #include "core/me_serialize.h"
+#include "core/thread/me_task.h"
 #include "platform/me_os.h"
 
 ME_DEFINE_LOG_CATEGORY(AssetIndex);
@@ -237,15 +238,16 @@ void meAssetIndexInitialize(EngineContext* engine)
 		OSFileReference dataDirectory = {};
 		dataDirectory.InitWithoutOpening(dataDir);
 		DynArray<OSFileReference> dataFiles = DynArrayCreate<OSFileReference>(GetTLScratch());
-		if (!meFsRecursiveDirectoryWalk(dataDirectory, dataFiles))
+		if (!meFsRecursiveDirectoryWalk(dataDirectory, dataFiles, meAssetSystemGet().assetTasks.get()))
 		{
 			LOG_ERROR(AssetIndex, "Failed to discover all data files from data dir {}", LogSV(dataDir));
 		}
 		u32 numAssetsDiscovered = 0;
 		// discover asset files
+		meUniquePtr<meTaskManager>& assetTasks = meAssetSystemGet().assetTasks;
+		meTaskGraph assetDiscoveryTasks = {};
 		for (DynArray_Foreach(dataFiles, i))
 		{
-    		ME_PROFILE_SCOPE("[Asset index] Discover asset file");
 			const OSFileReference& file = dataFiles[i];
 			if (file.flags & OSFileFlags_IsDirectory)
 			{
@@ -255,10 +257,15 @@ void meAssetIndexInitialize(EngineContext* engine)
 			StringView filepath = meAssetGetRelPathForResource(assetPath);
 			if (FindInString(filepath, STRING_LIT(ME_ASSET_EXTENSION)) != -1)
 			{
-				OnFoundAssetFile(assetIndex, assetPath, filepath);
+			    assetDiscoveryTasks.emplace([&assetIndex, &assetPath, &filepath]()
+    			{
+                    OnFoundAssetFile(assetIndex, assetPath, filepath);
+    			});
 				numAssetsDiscovered++;
 			}
 		}
+		assetTasks->Submit(assetDiscoveryTasks);
+		assetTasks->Wait(assetDiscoveryTasks);
 		LOG_INFO(AssetIndex, "[AssetIndex] Discovered {} assets", numAssetsDiscovered);
 	}
 

@@ -2,9 +2,7 @@
 
 #include "core/containers/me_span.h"
 #include "mindseye/core/me_defines.h"
-#include "mindseye/core/me_memory.h"
 #include "platform/me_os.h"
-#include "core/containers/dynarray.h"
 
 struct EditorRenderContext;
 
@@ -44,7 +42,9 @@ MEAPI void meFsNormalizePathSeperators(StringView str);
 // then tries looking in all parent dirs to the current working dir
 MEAPI String meFsScanOutForFile(StringView file);
 
+struct meTaskManager;
 // walks a directory tree, collecting the results into the given list
 MEAPI bool meFsRecursiveDirectoryWalk(
 	const OSFileReference& directory,
-	DynArray<OSFileReference>& result);
+	DynArray<OSFileReference>& result,
+	meTaskManager* taskManager = nullptr);

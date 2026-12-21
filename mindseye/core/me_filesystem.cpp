@@ -1,9 +1,11 @@
 #include "me_filesystem.h"
 
+#include "core/containers/dynarray.h"
+#include "core/me_memory.h"
 #include "mindseye/platform/me_os.h"
-#include "mindseye/core/me_log.h"
 
 #ifndef ME_CORE_ONLY
+#include "core/thread/me_task.h"
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wmissing-field-initializers"
 #include "external/tinyfiledialogs/tinyfiledialogs.h"
@@ -146,24 +148,63 @@ String meFsScanOutForFile(StringView fileStr)
 
 bool meFsRecursiveDirectoryWalk(
 	const OSFileReference& directory,
-	DynArray<OSFileReference>& result)
+	DynArray<OSFileReference>& result,
+	[[maybe_unused]] meTaskManager* taskManager)
 {
-	u32 currentNum = DynArrayGetSize(result);
-	bool success = meOSReadDirectory(directory, result);
-	if (success)
+	u32 first = DynArrayGetSize(result);
+	if (!meOSReadDirectory(directory, result))
 	{
-		u32 newNumResults = DynArrayGetSize(result);
-		u32 numEntriesAdded = newNumResults - currentNum;
-		for (u32 i = 0; i < numEntriesAdded; i++)
+		return false;
+	}
+
+	bool success = true;
+	u32 end = DynArrayGetSize(result);
+	#ifndef ME_CORE_ONLY
+	if (taskManager)
+	{
+		DynArray<u32> folders = DynArrayCreate<u32>(GetDefaultAllocator());
+		for (u32 i = first; i < end; i++)
 		{
-			u32 index = currentNum + i;
-			const OSFileReference& ref = result[index];
-			if (ref.flags & OSFileFlags_IsDirectory)
+			if (result[i].flags & OSFileFlags_IsDirectory)
 			{
-				OSFileReference childDirectory = {};
-				childDirectory.InitWithoutOpening(ref.GetPath());
-				success &= meFsRecursiveDirectoryWalk(childDirectory, result);
+				DynArrayPush(folders, i);
 			}
+		}
+
+		struct Subtree
+		{
+			DynArray<OSFileReference> files;
+			bool success;
+		};
+
+		taskManager->ParallelMapReduce(folders,
+			[&result, taskManager](u32 index)
+			{
+				Subtree subtree = {};
+				subtree.files = DynArrayCreate<OSFileReference>(GetDefaultAllocator());
+				subtree.success = meFsRecursiveDirectoryWalk(result[index], subtree.files, taskManager);
+				return subtree;
+			},
+			[&result, &success](Subtree& subtree)
+			{
+				success &= subtree.success;
+				u32 count = DynArrayGetSize(subtree.files);
+				DynArrayPush(result, subtree.files.data, count);
+				DynArrayDestroy(subtree.files);
+			});
+
+		DynArrayDestroy(folders);
+		return success;
+	}
+	#endif
+
+	for (u32 i = first; i < end; i++)
+	{
+		if (result[i].flags & OSFileFlags_IsDirectory)
+		{
+			// Appending descendants can relocate the parent array.
+			OSFileReference child = result[i];
+			success &= meFsRecursiveDirectoryWalk(child, result, taskManager);
 		}
 	}
 	return success;
