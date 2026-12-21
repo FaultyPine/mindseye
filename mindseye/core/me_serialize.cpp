@@ -366,7 +366,6 @@ static void DeserializeChunkedBlocking(SerializationContext& ctx)
 		return;
 	}
 
-	outResult.serializedUniqueIdentifier = HashBytesL((u8*)ctx.source.data, ctx.source.size);
 	outResult.result = meSerializeResult::SER_SUCCESS;
 }
 

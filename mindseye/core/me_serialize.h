@@ -11,8 +11,7 @@ struct meSerializeResult
 		SER_SUCCESS,
 	};
 	ResultType result = SER_FAILURE;
-	u32 serializedUniqueIdentifier = 0;
-	// The MAID of the asset currently being deserialized. 
+	// The MAID of the asset currently being deserialized.
 	// Zeroed / meaningless for Serialize* calls and deserializations with no owner.
 	MAID ownerMaid = {};
 

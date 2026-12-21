@@ -722,6 +722,9 @@ bool meAssetLoader::meAssetWrite(meAsset& asset)
 		LOG_ERROR(Asset, "Failed to write asset to file. filename = {}", LogSV(assetPath));
 		return false;
 	}
+	u32 hash = HashBytes((u8*)ctx.dest.data, ctx.dest.size);
+	auto serializedUniqueIdentifiers = meAssetIndexGet().serializedUniqueIdentifiers.access();
+	(*serializedUniqueIdentifiers)[asset.id] = hash;
 	return true;
 }
 

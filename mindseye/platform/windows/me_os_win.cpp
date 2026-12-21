@@ -3,7 +3,8 @@
 #define ME_CRASHHANDLER_AUTO_ZIP 0
 
 #ifndef ME_FILE_PREFETCH_LIMIT_BYTES
-#define ME_FILE_PREFETCH_LIMIT_BYTES (20ULL * 1024 * 1024)
+#define ME_FILE_PREFETCH_LIMIT_BYTES 0 // off for now...
+//#define ME_FILE_PREFETCH_LIMIT_BYTES (20ULL * 1024 * 1024)
 #endif
 
 #include "core/me_defines.h"
