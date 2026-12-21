@@ -257,7 +257,7 @@ void meAssetIndexInitialize(EngineContext* engine)
 			StringView filepath = meAssetGetRelPathForResource(assetPath);
 			if (FindInString(filepath, STRING_LIT(ME_ASSET_EXTENSION)) != -1)
 			{
-			    assetDiscoveryTasks.emplace([&assetIndex, &assetPath, &filepath]()
+			    assetDiscoveryTasks.emplace([&assetIndex, assetPath, filepath]()
     			{
                     OnFoundAssetFile(assetIndex, assetPath, filepath);
     			});
