@@ -1,6 +1,7 @@
 #pragma once
 
 #include "mindseye/core/me_defines.h"
+#include "core/me_ptrs.h"
 
 #define SPAN_FROM(var) meSpan(&var, sizeof(var))
 #define SPAN_FROM_TYPED(var) meSpanTyped<decltype(var)>(&var, sizeof(var))
@@ -67,4 +68,24 @@ struct meSpanTyped : public meSpan
 		return ((T*)data)[idx];
 	}
     operator T*() { return (T*)data; }
+};
+
+// a null owner indicates borrowed/non-owning memory
+struct meSpanShared : public meSpan
+{
+    meSharedPtr<void> owner;
+
+    meSpanShared() = default;
+    meSpanShared(meSpan bytes, meSharedPtr<void> backing = {})
+        : meSpan(bytes), owner(backing) {}
+
+    meSpanShared Subspan(u64 offset, u64 len)
+    {
+        return { meSpan::Subspan(offset, len), owner };
+    }
+
+    meSpanShared Subspan(u64 offset)
+    {
+        return { meSpan::Subspan(offset), owner };
+    }
 };

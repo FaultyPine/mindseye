@@ -108,7 +108,7 @@ static bool ImportImage(meTexture& texture, meAllocator* allocator, StringView d
     {
         return false;
     }
-    return DecodeImage(texture, allocator, meSpan(mapping.ptr, mapping.size));
+    return DecodeImage(texture, allocator, mapping.shrSpan);
 }
 
 static bool ImportGeometry(meMesh& out, meAllocator* allocator, const cgltf_primitive& prim)
@@ -417,7 +417,7 @@ static bool ImportGltf(EngineContext& engine, OSFileReference& file, meAssetType
     }
     cgltf_options options = {};
     cgltf_data* raw = nullptr;
-    if (cgltf_parse(&options, mapping.ptr, mapping.size, &raw) != cgltf_result_success)
+    if (cgltf_parse(&options, mapping.shrSpan.data, mapping.shrSpan.size, &raw) != cgltf_result_success)
     {
         return false;
     }

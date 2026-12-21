@@ -184,6 +184,7 @@ static bool ChunkWithTypeDescriptor(
 		SerializationContext ctx = {};
 		ctx.typeDesc = &td;
 		ctx.chunker = &chunker;
+		ctx.rootContext = rootContext;
 		ctx.allocator = allocator;
 		ctx.parentType = parentType ? parentType : &td;
 		if (isRead)
@@ -194,7 +195,6 @@ static bool ChunkWithTypeDescriptor(
 		else
 		{
 			ctx.source = meSpan(data, td.size);
-			ctx.rootContext = rootContext;
 		}
 		return callback(td, ctx);
 	}
@@ -239,7 +239,7 @@ static bool ChunkBinary(SerializationContext& ctx, meChunker::Pass pass, meSpan 
 	auto chunk = [&](meChunker& stream, FieldPredicate predicate)
 	{
 		bool ok = ChunkWithTypeDescriptor(*ctx.typeDesc, stream, data, ctx.allocator, nullptr,
-			reading ? ctx.outResult : nullptr, reading ? nullptr : &ctx, predicate);
+			reading ? ctx.outResult : nullptr, &ctx, predicate);
 		return ok && stream.IsValid();
 	};
 
@@ -545,7 +545,7 @@ bool DynArrayDeserializerFn(
 	// DynArray is templated, and so requires the parent type to understand the template args, see comment in meTypeDescriptor struct
 	ME_ASSERT(parentType);
 	ME_ASSERT(ctx.chunker);
-	return ChunkDynArray(typeDescriptor, *ctx.chunker, ctx.dest.data, ctx.allocator, parentType, ctx.outResult);
+	return ChunkDynArray(typeDescriptor, *ctx.chunker, ctx.dest.data, ctx.allocator, parentType, ctx.outResult, ctx.rootContext);
 }
 
 static void AddAssetDependency(DynArray<MAID>* dependencies, MAID maid, meAllocator* allocator)

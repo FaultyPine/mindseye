@@ -16,7 +16,7 @@ struct SerializationContext
 	// allocates serialized output or owned data during deserialization and deep copy
     meAllocator* allocator = nullptr;
 	// object data during serialization and deep copy, or the input buffer for deserialization
-	meSpan source = {};
+	meSpanShared source = {};
 	// Leave empty for SerializeBlocking, which allocates with allocator.
 	// Fill this in for deserialization and deep copy
 	meSpan dest = {};

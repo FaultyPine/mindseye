@@ -14,6 +14,7 @@
 #include "core/me_string.h"
 #include "core/me_filesystem.h"
 #include "core/me_event.h"
+#include "platform/me_os.h"
 #include "reflector/reflection_types.h"
 
 ME_DEFINE_LOG_CATEGORY(Asset);
@@ -592,11 +593,11 @@ bool meAssetLoader::meAssetCompile(meAsset& asset)
     ctx.dest = meSpan(asset.runtimeContent.get(), assetTypeDesc->size);
     ctx.outResult = &result;
     meMemoryMappedFile mapping;
-    if (!meOSMapFile(mapping, assetPath, OSFileFlags_OnlyIfExists | OSFileFlags_ScopedFile | OSFileFlags_ReadOnly))
+    if (!meOSMapFile(mapping, assetPath, OSFileFlags_SharedReadonlyPreset))
     {
         return false;
     }
-    ctx.source = meSpan(mapping.ptr, mapping.size);
+    ctx.source = mapping.shrSpan;
     DeserializeBlocking(ctx);
     if (!result)
     {

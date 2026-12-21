@@ -701,15 +701,16 @@ u64 meOSAtomicDecrement(meAtomicU64& atomic)
 bool meOSMapFile(meMemoryMappedFile& out, StringView path, OSFileFlags flags)
 {
     ME_PROFILE_FUNCTION();
-    ME_ASSERT(!out.ptr);
+    ME_ASSERT(!out.shrSpan);
     ME_ASSERT(path);
     if (!meOSOpenFile(out, path, flags))
     {
         LOG_ERROR(WindowsPlatform, "meOSMapFile: failed to open {}", LogSV(path));
         return false;
     }
-    out.size = meOSGetFileSize(out);
-    if (out.size == 0)
+    meSpan outSpan = {};
+    outSpan.size = meOSGetFileSize(out);
+    if (outSpan.size == 0)
     {
         meOSUnmapFile(out);
         return false;
@@ -723,35 +724,39 @@ bool meOSMapFile(meMemoryMappedFile& out, StringView path, OSFileFlags flags)
         meOSUnmapFile(out);
         return false;
     }
+    out.mappingHandle = mapping;
 
     DWORD desiredAccess = (flags & OSFileFlags_ReadOnly) ? FILE_MAP_READ : FILE_MAP_ALL_ACCESS;
     void* ptr = MapViewOfFile(mapping, desiredAccess, 0, 0, 0);
     if (!ptr)
     {
         LOG_ERROR(WindowsPlatform, "meOSMapFile: MapViewOfFile failed for {} ({})", LogSV(path), GetLastError());
-        CloseHandle(mapping);
         meOSUnmapFile(out);
         return false;
     }
+    outSpan.data = (char*)ptr;
 
-    if (out.size < ME_FILE_PREFETCH_LIMIT_BYTES)
+    if (outSpan.size < ME_FILE_PREFETCH_LIMIT_BYTES)
     {
         // when we map a file, if its under some threshold we can trigger an async prefetch
         // the OS will bring all the file pages into memory in the background so we'll hit less (or ideally none)
         // page faults when we go to actually use the mapped memory
-        WIN32_MEMORY_RANGE_ENTRY range = { ptr, (SIZE_T)out.size };
+        WIN32_MEMORY_RANGE_ENTRY range = { ptr, (SIZE_T)outSpan.size };
         PrefetchVirtualMemory(GetCurrentProcess(), 1, &range, 0);
     }
 
-    out.mappingHandle = mapping;
-    out.ptr           = ptr;
+    meSharedPtr<void> owner(ptr, [](void* ptr)
+    {
+         UnmapViewOfFile(ptr);
+    });
+    out.shrSpan = meSpanShared(outSpan, owner);
     return true;
 }
 
 void meOSUnmapFile(meMemoryMappedFile& mapping)
 {
     ME_PROFILE_FUNCTION();
-    if (mapping.ptr)            UnmapViewOfFile(mapping.ptr);
+    if (mapping.shrSpan)            mapping.shrSpan.owner.reset();
     if (mapping.mappingHandle)  CloseHandle((HANDLE)mapping.mappingHandle);
     if (mapping.HasOpenFile())  meOSCloseFile(mapping);
     mapping = {};
@@ -985,7 +990,12 @@ bool meOSOpenFile(
 	{
 		openMode = CREATE_ALWAYS;
 	}
-    file.fileHandle = CreateFileA(file.path, (flags & OSFileFlags_ReadOnly) ? GENERIC_READ : GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, 0, openMode,
+	DWORD share = FILE_SHARE_READ;
+    if (flags & OSFileFlags_ShareDelete)
+    {
+        share |= FILE_SHARE_DELETE;
+    }
+    file.fileHandle = CreateFileA(file.path, (flags & OSFileFlags_ReadOnly) ? GENERIC_READ : GENERIC_READ | GENERIC_WRITE, share, 0, openMode,
                         FILE_ATTRIBUTE_NORMAL |
                         (flags & OSFileFlags_Temporary ? FILE_ATTRIBUTE_TEMPORARY : 0) |
                         (flags & OSFileFlags_DeleteOnFileClose ? FILE_FLAG_DELETE_ON_CLOSE : 0)

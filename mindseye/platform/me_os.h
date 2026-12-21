@@ -54,7 +54,10 @@ enum OSFileFlags_
 	OSFileFlags_IsDirectory       = NTH_BIT(4),
     OSFileFlags_ReadOnly          = NTH_BIT(5),
     OSFileFlags_Temporary         = NTH_BIT(6),
+    OSFileFlags_ShareDelete       = NTH_BIT(7),
 };
+
+const OSFileFlags OSFileFlags_SharedReadonlyPreset = OSFileFlags_OnlyIfExists | OSFileFlags_ScopedFile | OSFileFlags_ReadOnly | OSFileFlags_ShareDelete;
 
 enum OSFileCursorMode { BEGIN, CURRENT, END };
 struct OSFileReference;
@@ -198,8 +201,7 @@ struct OSFileReference
 struct meMemoryMappedFile : public OSFileReference
 {
 	~meMemoryMappedFile();
-	void* ptr = nullptr;
-	u64 size = 0;
+	meSpanShared shrSpan = {};
 #ifdef OS_WINDOWS
 	void* mappingHandle = nullptr;
 #endif
