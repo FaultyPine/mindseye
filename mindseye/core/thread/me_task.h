@@ -3,6 +3,7 @@
 #include "core/me_defines.h"
 #include "core/me_core.h"
 #include "core/thread/me_thread.h"
+#include <chrono>
 
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wunknown-attributes"
@@ -26,6 +27,12 @@ struct meTaskGraph : public tf::Taskflow
     }
 };
 
+class NamedWorkerInterface : public tf::WorkerInterface
+{
+  void scheduler_prologue(tf::Worker& w) override;
+  void scheduler_epilogue(tf::Worker& w, std::exception_ptr ptr) override;
+};
+
 struct meTaskManager : public tf::Executor
 {
     using tf::Executor::Executor;
@@ -45,17 +52,24 @@ struct meTaskManager : public tf::Executor
         graph.complete = run(meMove(graph), meMove(complete));
     }
 
-    void Wait(meTaskGraph& graph)
+    void Wait(meTaskGraph& graph, u32 timeoutMs = UINT_MAX)
     {
+        f64 deadlineUsec = GetTimeUsec() + timeoutMs * 1000.0;
+        auto shouldStop = [&graph, deadlineUsec]()
+        {
+            return graph.IsComplete() || GetTimeUsec() >= deadlineUsec;
+        };
+
+        // taskflow does not support cooperative waiting on the main thread. only if you are yourself a worker thread
         if (this_worker_id() == -1)
         {
-            graph.complete.wait();
+            graph.complete.wait_for(std::chrono::milliseconds(timeoutMs));
             return;
         }
 
-        corun_until([&graph]()
+        corun_until([shouldStop]()
         {
-            return graph.IsComplete();
+            return shouldStop();
         });
     }
 
@@ -75,6 +89,7 @@ struct meTaskManager : public tf::Executor
             return GetTimeUsec() >= deadlineUsec;
         };
 
+        // taskflow does not support cooperative waiting on the main thread. only if you are yourself a worker thread
         if (this_worker_id() == -1)
         {
             while (!shouldStop())

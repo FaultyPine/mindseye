@@ -67,7 +67,6 @@ struct meCrashHandlerContext
     bool isRunningTests = false;
 };
 
-MEAPI void  ConsolePrint(StringView text);
 MEAPI bool  meOSHasStdout();
 MEAPI void  meOSAttachParentConsole();
 MEAPI void* LoadDynamicLibrary(const char* name);

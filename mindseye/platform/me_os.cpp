@@ -62,14 +62,3 @@ bool meOSSetFileCursor(
 	}
 	return success;
 }
-
-void ConsolePrint(StringView text) 
-{
-	#ifdef OS_WINDOWS
-	void* hConsole = GetStdHandle(STD_OUTPUT_HANDLE);
-	WriteFile(hConsole, text.data, text.len, nullptr, nullptr);
-	#if BUILD_DEBUG
-	OutputDebugStringA(text.data);
-	#endif
-	#endif
-}

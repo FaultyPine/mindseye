@@ -1,3 +1,4 @@
+#include "core/me_defines.h"
 #include "core/me_log.h"
 #include "core/me_app.h"
 #include "core/me_arena.h"
@@ -147,4 +148,3 @@ void InitializeAllocatorSystem(EngineContext* engine)
 }
 
 #endif
-

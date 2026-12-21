@@ -305,7 +305,7 @@ struct meAssetSystem
 	meArray<meAssetTypeRegistry, NUM_ASSET_TYPES> registries = {};
     // meAssetType -> loader
     meArray<meAssetLoader*, NUM_ASSET_TYPES> assetLoaders = {};
-	meUniquePtr<meTaskManager> assetCompilerTasks = {};
+	meUniquePtr<meTaskManager> assetTasks = {};
     meEvent assetBeginLoadingEvent = {};
     meEvent assetFinishedLoadingEvent = {};
 	meEvent assetBeganWritingEvent = {};

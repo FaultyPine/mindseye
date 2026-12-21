@@ -228,7 +228,7 @@ void meAssetInitialize(EngineContext* engine)
 		String rootResDir = meAssetGetProjectRootResourceDir(engine);
 		meAssetSetResourceDir(rootResDir ? StringView(rootResDir) : meOSGetWorkingDir());
 	}
-	engine->assetSystem->assetCompilerTasks = std::make_unique<meTaskManager>(NUM_ASSET_COMPILER_THREADS);
+	engine->assetSystem->assetTasks = std::make_unique<meTaskManager>(NUM_ASSET_COMPILER_THREADS, std::make_shared<NamedWorkerInterface>());
 }
 
 void meAssetInitializeLate(EngineContext* engine)
@@ -309,7 +309,7 @@ meAssetLoadStage meAssetLoader::meAssetWaitForLoadstage(
     meAssetLoadStage loadStage)
 {
 	ME_PROFILE_FUNCTION();
-	meTaskManager& tasks = *meAssetSystemGet().assetCompilerTasks;
+	meTaskManager& tasks = *meAssetSystemGet().assetTasks;
 	u32 timeoutMs = 3000;
 	for (u32 i = 0; i < assets.size; i++)
 	{
@@ -413,10 +413,10 @@ meTaskGraph meAssetRequestLoadTemplate(
 			};
 			meTaskGraph graph = meTaskGraph::Create();
             graph.emplace(fn);
-            assetSystem.assetCompilerTasks->Submit(graph);
+            assetSystem.assetTasks->Submit(graph);
             if (MEASSET_DEBUG_SINGLETHREADED_LOAD)
             {
-                assetSystem.assetCompilerTasks->Wait(graph);
+                assetSystem.assetTasks->Wait(graph);
             }
             return graph;
 		}
@@ -506,10 +506,10 @@ meTaskGraph meAssetRequestWriteTemplate(
 			};
             meTaskGraph graph = meTaskGraph::Create();
             graph.emplace(fn);
-            assetSystem.assetCompilerTasks->Submit(graph);
+            assetSystem.assetTasks->Submit(graph);
             if (MEASSET_DEBUG_SINGLETHREADED_LOAD)
             {
-                assetSystem.assetCompilerTasks->Wait(graph);
+                assetSystem.assetTasks->Wait(graph);
             }
             return graph;
 		}
@@ -551,10 +551,10 @@ meTaskGraph meAssetRequestImport(
         };
         meTaskGraph graph = meTaskGraph::Create();
         graph.emplace(fn);
-        assetSystem.assetCompilerTasks->Submit(graph);
+        assetSystem.assetTasks->Submit(graph);
         if (MEASSET_DEBUG_SINGLETHREADED_LOAD)
         {
-            assetSystem.assetCompilerTasks->Wait(graph);
+            assetSystem.assetTasks->Wait(graph);
         }
         return graph;
 	}
