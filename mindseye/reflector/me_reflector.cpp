@@ -339,9 +339,6 @@ static std::unordered_map<CXTypeKind, meTypeDescriptor *> clangToMePrimitiveType
 
 static std::unordered_map<StringView, meTypeDescriptor *> builtinStructs =
     {
-        {STRING_LIT("String"), &TD_STRING},
-        {STRING_LIT("StringView"), &TD_STRINGVIEW},
-        {STRING_LIT("meSpan"), &TD_SPAN},
         {STRING_LIT("glm::vec"), &TD_VEC3},
         {STRING_LIT("glm::qua"), &TD_QUAT},
 };
@@ -476,7 +473,7 @@ bool DoesDeclarationHaveReflectionAnnotation(
 			break;
 			default: break;
 		}
-		return CXChildVisit_Continue; 
+		return CXChildVisit_Continue;
     }, &ctx);
     bool foundReflectionAnnotation = result != 0;
     return foundReflectionAnnotation;
@@ -489,12 +486,22 @@ void ApplyReflectionMetadata(meReflectedType& reflType, StringView macroContent)
     // if there's an annotation, parse the content
     auto GetStringParam = [](StringView key, StringView macroContent) -> StringView
     {
-        s32 paramContent = FindInString(macroContent, key, 0, StringOpFlags_IdxAfterNeedle | StringOpFlags_CaseInsensitive);
+        // "Serializer" shouldnt match inside "Deserializer" or a callback name
+        s32 paramContent = FindInString(macroContent, key, 0, StringOpFlags_CaseInsensitive);
+        while (paramContent > 0)
+        {
+            char prev = macroContent[paramContent - 1];
+            if (prev == ',' || prev <= ' ')
+            {
+                break;
+            }
+            paramContent = FindInString(macroContent, key, paramContent + key.len, StringOpFlags_CaseInsensitive);
+        }
         if (paramContent < 0)
         {
             return {};
         }
-        StringView param = macroContent.OffsetView(paramContent);
+        StringView param = macroContent.OffsetView(paramContent + key.len);
         param = EatChars(param, ' ');
         param = EatChars(param, '=');
         param = EatChars(param, ' ');
@@ -540,7 +547,7 @@ void ApplyReflectionMetadata(meReflectedType& reflType, StringView macroContent)
 
         reflType.destroyFnName = GetStringParam(STRING_LIT("Destroy"), macroContent);
 
-        reflType.deepCopyFnName = GetStringParam(STRING_LIT("DeepCopy"), macroContent);;
+        reflType.deepCopyFnName = GetStringParam(STRING_LIT("DeepCopy"), macroContent);
 
         reflType.descriptorFactory = GetStringParam(STRING_LIT("DescriptorFactory"), macroContent);
 
@@ -1111,7 +1118,7 @@ String SanitizeAndCopyTypeDescriptorName(
     return underlyingTD;
 }
 
-// returns the 
+// returns the
 // "template <typename T, int N, typename AnotherType>"
 // string that goes before any reflected types that have template params
 // i.e.
@@ -1950,5 +1957,3 @@ bool RunCompileRunDecls(ClangParsingContext& ctx)
 }
 
 // =======================================================
-
-

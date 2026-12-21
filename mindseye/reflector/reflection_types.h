@@ -39,7 +39,6 @@ struct EditorRenderContext
 // type flags bitfield
 typedef s32 meTypeDescriptorFlags;
 #define DECLARE_METYPEDESCRIPTOR_FLAGS \
-X(ExternalPtr)\
 X(ConstantArray)\
 X(PaddingMember)\
 X(Excluded)\
@@ -341,24 +340,9 @@ extern meTypeDescriptor TD_UNSIGNED_CHAR;
 extern meTypeDescriptor TD_WCHAR_T;
 extern meTypeDescriptor TD_VEC3;
 extern meTypeDescriptor TD_QUAT;
-extern meTypeDescriptor TD_SPAN;
-extern meTypeDescriptor TD_STRINGVIEW;
-extern meTypeDescriptor TD_STRING;
 
-// Serializer/Deserializer functions for sized buffer types
-bool sizedBufferSerializer(const meTypeDescriptor&, SerializationContext& ctx);
-bool sizedBufferDeserializer(const meTypeDescriptor&, SerializationContext& ctx);
-bool stringSerializer(const meTypeDescriptor&, SerializationContext& ctx);
-bool stringDeserializer(const meTypeDescriptor&, SerializationContext& ctx);
 bool primitiveSerializer(const meTypeDescriptor&, SerializationContext& ctx);
 bool primitiveDeserializer(const meTypeDescriptor&, SerializationContext& ctx);
-bool serializationDisallowed(const meTypeDescriptor&, SerializationContext& ctx);
-bool deserializationDisallowed(const meTypeDescriptor&, SerializationContext& ctx);
-bool sizedBufferEquals(const meTypeDescriptor& td, const void* a, const void* b);
-void sizedBufferDestroy(const meTypeDescriptor& td, DestroyContext& ctx);
-void stringDestroy(const meTypeDescriptor& td, DestroyContext& ctx);
-bool sizedBufferDeepCopy(const meTypeDescriptor& td, SerializationContext& ctx);
-bool stringDeepCopy(const meTypeDescriptor& td, SerializationContext& ctx);
 
 // Returns true if two buffers are semantically equal as this reflected type.
 // parentType is used for templated types.

@@ -554,7 +554,7 @@ bool DrawPrimitiveValue(const meTypeDescriptor& type, u8* data, const meTypeDesc
 			changed = true;
 		}
 	}
-    else if (&type == &TD_STRING)
+    else if (&type == meTypeDescriptorFind<String>())
 	{
 		String* str = (String*)data;
 		s_textEditIntermediateBuf[0] = '\0';
@@ -570,7 +570,7 @@ bool DrawPrimitiveValue(const meTypeDescriptor& type, u8* data, const meTypeDesc
 			changed = true;
 		}
 	}
-	else if (&type == &TD_STRINGVIEW)
+	else if (&type == meTypeDescriptorFind<StringView>())
 	{
 		StringView* sv = (StringView*)data;
 		s_textEditIntermediateBuf[0] = '\0';

@@ -423,22 +423,8 @@ bool meTypeDescriptorDeepCopyFields(
 
 #ifndef ME_CORE_ONLY
 #define ME_PRIMITIVE_SERDE .serializerFn = primitiveSerializer, .deserializerFn = primitiveDeserializer,
-#define ME_SIZED_BUFFER_SERDE .serializerFn = sizedBufferSerializer, .deserializerFn = sizedBufferDeserializer,
-#define ME_STRING_SERDE .serializerFn = stringSerializer, .deserializerFn = stringDeserializer,
-#define ME_DISALLOWED_SERDE .serializerFn = serializationDisallowed, .deserializerFn = deserializationDisallowed,
-#define ME_SPAN_DESTROY .destroyFn = &sizedBufferDestroy,
-#define ME_STRING_DESTROY .destroyFn = &stringDestroy,
-#define ME_SPAN_DEEP_COPY .deepCopyFn = &sizedBufferDeepCopy,
-#define ME_STRING_DEEP_COPY .deepCopyFn = &stringDeepCopy,
 #else
 #define ME_PRIMITIVE_SERDE
-#define ME_SIZED_BUFFER_SERDE
-#define ME_STRING_SERDE
-#define ME_DISALLOWED_SERDE
-#define ME_SPAN_DESTROY
-#define ME_STRING_DESTROY
-#define ME_SPAN_DEEP_COPY
-#define ME_STRING_DEEP_COPY
 #endif
 
 meTypeDescriptor TD_UNSIGNED_INT = { .name = STRING_LIT("unsigned int"), .size = 4, .align = 4, ME_PRIMITIVE_SERDE .equalsFn = &meTypeDescriptorEquals<unsigned int> };
@@ -471,26 +457,7 @@ ME_REGISTER_STATIC_TYPE_DESCRIPTOR(char, TD_CHAR);
 ME_REGISTER_STATIC_TYPE_DESCRIPTOR(unsigned char, TD_UNSIGNED_CHAR);
 ME_REGISTER_STATIC_TYPE_DESCRIPTOR(wchar_t, TD_WCHAR_T);
 
-// NOTE: We can reuse sizedBufferEquals because meSpan, StringView, and String follow a similar pattern internally
-// where the first param is a data pointer and the second is the 64-bit size.
-// equalsFn uses sizedBufferEquals for the same reason - we compare the referenced bytes instead of the raw struct.
-meTypeDescriptor TD_SPAN = { .name = STRING_LIT("span"), .flags = meTypeDescriptorFlag_ExternalPtr, .size = sizeof(meSpan), .align = alignof(meSpan), ME_SIZED_BUFFER_SERDE .equalsFn = &sizedBufferEquals, ME_SPAN_DESTROY ME_SPAN_DEEP_COPY };
-// NOTE: StringView isn't allowed be serialized - it doesn't own the data. Use String instead.
-meTypeDescriptor TD_STRINGVIEW = { .name = STRING_LIT("StringView"), .flags = meTypeDescriptorFlag_ExternalPtr, .size = sizeof(StringView), .align = alignof(StringView), ME_DISALLOWED_SERDE .equalsFn = &sizedBufferEquals };
-meTypeDescriptor TD_STRING = { .name = STRING_LIT("String"), .flags = meTypeDescriptorFlag_ExternalPtr, .size = sizeof(String), .align = alignof(String), ME_STRING_SERDE .equalsFn = &sizedBufferEquals, .setToDefaultsFn = &meTypeDescriptorSetToDefaults<String>, ME_STRING_DESTROY ME_STRING_DEEP_COPY };
-
-ME_REGISTER_STATIC_TYPE_DESCRIPTOR(meSpan, TD_SPAN);
-ME_REGISTER_STATIC_TYPE_DESCRIPTOR(StringView, TD_STRINGVIEW);
-ME_REGISTER_STATIC_TYPE_DESCRIPTOR(String, TD_STRING);
-
 #undef ME_PRIMITIVE_SERDE
-#undef ME_SIZED_BUFFER_SERDE
-#undef ME_STRING_SERDE
-#undef ME_DISALLOWED_SERDE
-#undef ME_SPAN_DESTROY
-#undef ME_STRING_DESTROY
-#undef ME_SPAN_DEEP_COPY
-#undef ME_STRING_DEEP_COPY
 
 bool DynArraySerializerFn(
 	const meTypeDescriptor& typeDescriptor,
@@ -530,7 +497,6 @@ static void DynArrayRemoveElement(void* containerPtr, const meTypeDescriptor* /*
 
 meTypeDescriptor meMakeDynArrayDescriptor(meTypeDescriptor descriptor)
 {
-    descriptor.flags = meTypeDescriptorFlag_ExternalPtr;
 #ifndef ME_CORE_ONLY
     descriptor.serializerFn = DynArraySerializerFn;
     descriptor.deserializerFn = DynArrayDeserializerFn;

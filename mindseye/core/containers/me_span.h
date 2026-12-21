@@ -9,7 +9,8 @@
 #define SPAN_FROM_SINGLE(var) meSpan(&var, 1)
 #define SPAN_FROM_TYPED_SINGLE(var) meSpanTyped<decltype(var)>(&var, 1)
 
-struct meSpan
+struct MEREFLECT(type, Serializer=sizedBufferSerializer, Deserializer=sizedBufferDeserializer, Equals=sizedBufferEquals, Destroy=sizedBufferDestroy, DeepCopy=sizedBufferDeepCopy)
+meSpan
 {
     char* data;
     u64 size;

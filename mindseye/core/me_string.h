@@ -11,7 +11,8 @@ struct StringBuilder;
 
 MEAPI meAllocator* GetStringAllocator();
 
-struct String
+struct MEREFLECT(type, Serializer=stringSerializer, Deserializer=stringDeserializer, Equals=sizedBufferEquals, Destroy=stringDestroy, DeepCopy=stringDeepCopy)
+String
 {
     char* data = nullptr;
     u64 len = 0;
@@ -74,7 +75,8 @@ struct StringBuilder
 	MEAPI void Clear();
 };
 
-struct StringView
+struct MEREFLECT(type, Serializer=serializationDisallowed, Deserializer=deserializationDisallowed, Equals=sizedBufferEquals)
+StringView
 {
     char* data = nullptr;
     u64 len = 0;
