@@ -26,11 +26,7 @@ Then there's no "bulk data" versus "metadata", it's all just assets. We can of c
 
 
 ### Current focus
-asset system:
-  - recursive asset import (i.e. import a gltf scene also imports the meshes/textures/materials in it)
-  - actually, maybe a better idea is to just have mesh assets point to the gltf file and have the actual binary data we load be from there in the editor. Only for cooking assets for a build do we actually do the full baking of data into our asset format
-    - to achive this, we'd need a way to tag certain fields as being only for editor builds, or only for shipping client builds
-    - or, some kind of binary payload resolver, that in editor builds can check a sidecar gltf file, and in shipping builds uses the baked payload. then the asset itself just holds a pointer to the payload and that gets filled in by the resolver depending on the current environment
+
 ============================
 
 ### Roadmap
