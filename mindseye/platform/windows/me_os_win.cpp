@@ -1236,9 +1236,11 @@ String meOSResolveRelativeToAbsPath(
     ME_PROFILE_FUNCTION();
     char dst[ME_PATH_MAX];
     DWORD result = GetFullPathNameA(potentiallyRelativePath.cstr(), ME_PATH_MAX, dst, NULL);
-	ME_ASSERT(result > 0);
-	u64 len = CStringLength(dst);
-	String absolutePath = String((const char*)dst, len, allocator);
+    if (!result || result >= ME_PATH_MAX)
+    {
+        return {};
+    }
+	String absolutePath = String((const char*)dst, result, allocator);
 	meFsNormalizePathSeperators(absolutePath);
 	return absolutePath;
 }

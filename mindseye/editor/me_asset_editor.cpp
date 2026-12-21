@@ -497,7 +497,7 @@ bool DrawPrimitiveValue(const meTypeDescriptor& type, u8* data, const meTypeDesc
 {
 	bool changed = false;
 
-    static thread_local char s_textEditIntermediateBuf[75] = {};
+    static thread_local char s_textEditIntermediateBuf[ME_PATH_MAX] = {};
 	if (&type == &TD_FLOAT)
 	{
 		changed = ImGui::DragFloat("##v", (float*)data, 0.01f);
