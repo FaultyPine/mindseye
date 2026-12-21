@@ -3,6 +3,10 @@
 #include "me_app.h"
 #include "platform/me_os.h"
 
+#define XXH_INLINE_ALL
+#include "external/tracy/server/tracy_xxhash.h"
+#undef XXH_INLINE_ALL
+
 // sanity
 STATIC_ASSERT(sizeof(s8) == 1);
 STATIC_ASSERT(sizeof(u8) == 1);
@@ -84,34 +88,13 @@ f64 GetTimeSec()
 
 u64 HashBytesL(u8* data, u32 size)
 {
-    // FNV-1 hash
-    // https://en.wikipedia.org/wiki/Fowler%E2%80%93Noll%E2%80%93Vo_hash_function
-    u64 hash = FNV_offset_basis_u64;
-    for (u32 i = 0; i < size; i++)
-    {
-        u8 byte_of_data = data[i];
-        hash = hash ^ byte_of_data;
-        hash = hash * FNV_prime_u64;
-    }
-    return hash;
+    return XXH3_64bits(data, size);
 }
 
 u32 HashBytes(u8* data, u32 size)
 {
-    // FNV-1 hash -> doing the *PRIME, and THEN the XOR.
-    // FNV-1a hash -> doing the XOR, then the *PRIME
-    // https://en.wikipedia.org/wiki/Fowler%E2%80%93Noll%E2%80%93Vo_hash_function
-
-    u32 hash = FNV_offset_basis_u32;
-    for (u32 i = 0; i < size; i++)
-    {
-        u8 byte_of_data = data[i];
-        hash = hash ^ byte_of_data;
-        hash = hash * FNV_prime_u32;
-    }
-    return hash;
+    return (u32)HashBytesL(data, size);
 }
-
 
 // Assuming floats are in the range [0.0, 1.0] and we want 8 bits per component
 u32 PackFloatsToU32(float f1, float f2, float f3, float f4) 

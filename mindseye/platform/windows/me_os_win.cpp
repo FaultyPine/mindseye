@@ -2,6 +2,10 @@
 
 #define ME_CRASHHANDLER_AUTO_ZIP 0
 
+#ifndef ME_FILE_PREFETCH_LIMIT_BYTES
+#define ME_FILE_PREFETCH_LIMIT_BYTES (20ULL * 1024 * 1024)
+#endif
+
 #include "core/me_defines.h"
 #include "platform/me_os.h"
 #include "core/me_filesystem.h"
@@ -727,6 +731,15 @@ bool meOSMapFile(meMemoryMappedFile& out, StringView path, OSFileFlags flags)
         CloseHandle(mapping);
         meOSUnmapFile(out);
         return false;
+    }
+
+    if (out.size < ME_FILE_PREFETCH_LIMIT_BYTES)
+    {
+        // when we map a file, if its under some threshold we can trigger an async prefetch
+        // the OS will bring all the file pages into memory in the background so we'll hit less (or ideally none)
+        // page faults when we go to actually use the mapped memory
+        WIN32_MEMORY_RANGE_ENTRY range = { ptr, (SIZE_T)out.size };
+        PrefetchVirtualMemory(GetCurrentProcess(), 1, &range, 0);
     }
 
     out.mappingHandle = mapping;
