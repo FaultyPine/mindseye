@@ -26,11 +26,14 @@ Then there's no "bulk data" versus "metadata", it's all just assets. We can of c
 
 
 ### Current focus
-
+- config editing (engine config, project config)
+- 
 ============================
 
 ### Roadmap
 asset system:
+  - add a mePayloadField<T> type that wraps some other data, and optionally has a filled in way to resolve payload bytes from an external file. I.E. a texture's pixel data could be represented as the mePayloadField<meGPUBuffer>, which *could* embed the pixel data, or could point elsewhere.
+    - i.e. want to switch from binary assets being entirely self-contained/embedded, to being able to have something like Brick.png, and our Brick.tex.masset has just the metadata. Or World.gltf next to World.scn.masset which has the metadata, and the gltf contains the vertex/whatever data we pull from in the editor.
   - isset fields populated in binary serialization
       - then template asset inheritance works in binary ser mode too
 - console command system - use CompileRun to codegen function<->console command bindings (also use for cmdline args handlers?)
