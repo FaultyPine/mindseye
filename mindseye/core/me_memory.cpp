@@ -96,7 +96,7 @@ MEAPI meAllocator* GetTLScratch()
 	if (!scratchWork.backing_mem)
 	{
 		new(&scratchWork) ArenaTLScratch();
-		ArenaInit(scratchWork, MEGABYTES_BYTES(50), "Threadlocal Scratch", GetDefaultAllocator());
+		ArenaInit(scratchWork, KILOBYTES_BYTES(256), "Threadlocal Scratch", GetDefaultAllocator());
 	}
 	return &scratchWork;
 }

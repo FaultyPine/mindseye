@@ -15,6 +15,9 @@
     // The program to debug. This field supports path resolution with ~ or . symbols.
     "program": "build/driver.exe",
     // cwd: defaults to the current working directory of your project ($ZED_WORKTREE_ROOT)
-    "cwd": "$ZED_WORKTREE_ROOT"
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "env": {
+      "_NO_DEBUG_HEAP": "1"
+    }
   }
 ]
