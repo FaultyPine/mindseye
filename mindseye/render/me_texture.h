@@ -6,6 +6,15 @@ struct RendererFrontend;
 #include "asset/me_asset.h"
 #include "me_gpu.h"
 
+typedef u32 meTextureSamplingFlags;
+
+typedef u32 meTextureFormat;
+enum meTextureFormat_
+{
+	meTextureFormat_UNK = 0,
+	meTextureFormat_RGBA8,
+};
+
 typedef meResource meTextureID;
 struct MEREFLECT(type) meTexture : public meBaseAsset
 {
@@ -16,30 +25,11 @@ struct MEREFLECT(type) meTexture : public meBaseAsset
 	meGPUBuffer buffer = {};
 	MEREFLECT(exclude)
 	u64 sampler = U64_INVALID_ID;
-	u32 samplingFlags = ME_U32_MAX;
+	meTextureSamplingFlags samplingFlags = ME_U32_MAX;
+	meTextureFormat textureFormat = meTextureFormat_UNK;
 	u32 width = 0;
     u32 height = 0;
 	bool IsValid() const { return buffer.IsValid() && sampler != U64_INVALID_ID; }
-};
-
-typedef u32 meTextureSamplingFlags;
-
-typedef u32 meTextureFormat;
-enum meTextureFormat_
-{
-	meTextureFormat_UNK = 0,
-	meTextureFormat_RGBA8,
-};
-
-struct meTextureLoadParams
-{
-	u32 width = 0;
-	u32 height = 0;
-	bool hasMips = false;
-	u32 numLayers = 1;
-	meTextureFormat textureFormat = meTextureFormat_UNK;
-	u64 flags = 0;
-	meSpanShared mem = {};
 };
 
 struct meTexturePool : public meResourcePool<meTexture>
@@ -55,9 +45,6 @@ struct meTexturePool : public meResourcePool<meTexture>
 	{
 		return MATexture;
 	}
-
-
-	meGPUBuffer Load(const meTextureLoadParams& params);
 
     meTextureID plainWhite1x1 = {};
 };

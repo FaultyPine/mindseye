@@ -47,13 +47,17 @@ static bool DecodeImage(meTexture& texture, meAllocator* allocator, meSpan bytes
     {
         return false;
     }
-    s32 width, height;
-    u8* pixels = stbi_load_from_memory((u8*)bytes.data, (s32)bytes.size, &width, &height, nullptr, STBI_rgb_alpha);
+    s32 width, height, numChannels;
+    u8* pixels = stbi_load_from_memory((u8*)bytes.data, (s32)bytes.size, &width, &height, &numChannels, STBI_rgb_alpha);
     if (!pixels)
     {
         LOG_ERROR(AssetImportGltf, "Failed to decode image: {}", stbi_failure_reason());
         return false;
     }
+    // since we hardcode rgb_alpha
+    ME_ASSERT(numChannels == 4);
+    texture.textureFormat = meTextureFormat_RGBA8;
+
     texture.width = width;
     texture.height = height;
     texture.buffer.cpuData = MEALLOC(allocator, (u64)width * height * 4);

@@ -13,7 +13,7 @@ void meTextureInitialize(EngineContext* ctx)
     {
         ctx->textureSystem = MENEW(&ctx->engineArena, meTexturePool, &ctx->engineArena, &ctx->engineArena);
         meTexture badDataTexture = {};
-        static u8 dummyImgData[] = 
+        static u8 dummyImgData[] =
         {
             0,0,0,255, // black
             255,0,255,255, // hot pink
@@ -32,15 +32,15 @@ void meTextureInitialize(EngineContext* ctx)
         ctx->textureSystem->GetBadData() = badDataTexture;
     }
     meTexturePool& texturePool = meTextureGetPool();
-    
+
     {
         meTextureID plainWhite1x1Hdl = texturePool.Load({.resourceType = meResourceType_InstanceAsset});
         meTexture& plainWhite1x1 = texturePool.Get(plainWhite1x1Hdl);
-    
+
         meMaterialTextureType texType = meMaterialTextureType::Diffuse;
         StringView diffuseTexUniformName = meMaterialGetTextureTypeName(texType);
         plainWhite1x1.sampler = renderer.CreateShaderUniform(diffuseTexUniformName, meUniformDataType::UNIFORM_SAMPLER);
-    
+
         const glm::vec4 defaultRGBA = glm::vec4(1);
         const float* rgba = glm::value_ptr(defaultRGBA);
         u32* pixel = MEALLOC(renderer.rendererPersistentAllocator, sizeof(u32));
@@ -52,7 +52,7 @@ void meTextureInitialize(EngineContext* ctx)
         {
             plainWhite1x1.buffer = diffuseTextureMem;
         }
-    
+
         ctx->textureSystem->plainWhite1x1 = plainWhite1x1Hdl;
     }
 }
@@ -66,23 +66,11 @@ static u32 GetChannelsFromTextureFormat(meTextureFormat format)
 {
 	switch (format)
 	{
-		case meTextureFormat_RGBA8: 
+		case meTextureFormat_RGBA8:
 			return 4;
 		default: ME_ASSERT(false);
 	}
 	return 0;
-}
-
-meGPUBuffer meTexturePool::Load(const meTextureLoadParams& params)
-{
-	ME_PROFILE_FUNCTION();
-	u32 numChannels = GetChannelsFromTextureFormat(params.textureFormat);
-	meGPUBuffer result = 
-	{
-		.bufferHandle = (u32)RendererGetMain().UploadTextureToGPU(params.mem, numChannels, params.width, params.height),
-		.cpuData = params.mem,
-	};
-	return result;
 }
 
 struct meTextureAssetLoader : public meAssetLoader
@@ -94,7 +82,8 @@ struct meTextureAssetLoader : public meAssetLoader
         meTexture& texture = *(meTexture*)asset.runtimeContent.get();
         if (texture.buffer.bufferHandle == U32_INVALID_ID && texture.buffer.cpuData)
         {
-            texture.buffer.bufferHandle = RendererGetMain().UploadTextureToGPU(texture.buffer.cpuData, 4, texture.width, texture.height);
+            u32 numChannels = GetChannelsFromTextureFormat(texture.textureFormat);
+            texture.buffer.bufferHandle = RendererGetMain().UploadTextureToGPU(texture.buffer.cpuData, numChannels, texture.width, texture.height);
         }
         return texture.buffer.bufferHandle != U32_INVALID_ID;
     }
