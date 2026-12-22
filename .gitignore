@@ -4,6 +4,7 @@ Makefile
 .ninja_deps
 .ninja_log
 *.ninja
+compile_commands.json
 tools/clang
 .vscode/settings.json
 .vs

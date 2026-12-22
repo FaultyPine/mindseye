@@ -34,7 +34,7 @@ int main(int argc, char** argv)
                     return 1;
                 }
             }
-            return removeFile("build.ninja") ? 0 : 1;
+            return removeFile("build.ninja") && removeFile("compile_commands.json") ? 0 : 1;
         }
         if (equal(option, "tsan"))
         {
@@ -263,6 +263,7 @@ int main(int argc, char** argv)
         }
         // successful reflection run may have changed its output set
         graph.text.count = runtimeGraph;
+        graph.compileIndex = 0;
         if (!emitReflection(graph))
         {
             return 1;
@@ -423,6 +424,15 @@ int main(int argc, char** argv)
     if (!graph.save(graphPath))
     {
         return 1;
+    }
+    if (!appOnly)
+    {
+        Nob_Cmd compdb = {};
+        nob_cmd_append(&compdb, ninjaExe, "-t", "compdb", "-x", "cc");
+        if (!nob_cmd_run(&compdb, .stdout_path = "compile_commands.json"))
+        {
+            return 1;
+        }
     }
     uint64_t before = fileTime(appDll);
     if (!runNinja(ninjaExe, graphPath))
