@@ -5,16 +5,40 @@
 #include "quill/sinks/ConsoleSink.h"
 #include "quill/sinks/RotatingFileSink.h"
 #include "platform/me_os.h"
+#ifdef OS_WINDOWS
+#include <windows.h>
+#endif
 
-namespace
+#ifdef OS_WINDOWS
+class DebuggerSink : public quill::Sink
 {
+public:
+    void write_log(const quill::MacroMetadata*, uint64_t, std::string_view, std::string_view,
+                   const std::string&, std::string_view, quill::LogLevel, std::string_view,
+                   std::string_view, const std::vector<std::pair<std::string, std::string>>*,
+                   std::string_view, std::string_view statement) override
+    {
+        line.clear();
+        line.append(statement);
+        line.push_back('\0');
+        OutputDebugStringA(line.data());
+    }
+
+    void flush_sink() override
+    {
+    }
+
+private:
+    // Only Quill backend thread writes to this buffer
+    fmtquill::basic_memory_buffer<char, 512> line;
+};
+#endif
+
 // Shared ownership and sink types are required by Quill's API.
-std::shared_ptr<quill::Sink> fileSink;
-std::shared_ptr<quill::Sink> consoleSink;
+std::vector<std::shared_ptr<quill::Sink>> sinks;
 const quill::PatternFormatterOptions pattern{
     "%(time) [%(thread_id)] [%(log_level)] [%(logger)] %(short_source_location) %(message)",
     "%H:%M:%S.%Qms", quill::Timezone::LocalTime};
-}
 
 ME_DEFINE_LOG_CATEGORY(Default);
 
@@ -32,7 +56,7 @@ MEAPI void LogCompileRunMessage(const char* category, const char* message, fmtqu
 
 bool InitializeLogger(const LoggerConfig& config)
 {
-    if (fileSink)
+    if (!sinks.empty())
     {
         return true;
     }
@@ -56,41 +80,43 @@ bool InitializeLogger(const LoggerConfig& config)
     fileConfig.set_rotation_on_creation(true);
     fileConfig.set_rotation_max_file_size(config.maxFileSize);
     fileConfig.set_max_backup_files(config.maxBackupFiles);
-    fileSink = quill::Frontend::create_or_get_sink<quill::RotatingFileSink>(logPath, fileConfig);
+    sinks.push_back(quill::Frontend::create_or_get_sink<quill::RotatingFileSink>(logPath, fileConfig));
     if (meOSHasStdout())
     {
-        consoleSink = quill::Frontend::create_or_get_sink<quill::ConsoleSink>("stdout");
+        quill::ConsoleSinkConfig consoleConfig;
+        consoleConfig.set_colour_mode(quill::ConsoleSinkConfig::ColourMode::Automatic);
+        sinks.push_back(quill::Frontend::create_or_get_sink<quill::ConsoleSink>("stdout", consoleConfig));
     }
+#ifdef OS_WINDOWS
+    if (AmIBeingDebugged())
+    {
+        sinks.push_back(quill::Frontend::create_or_get_sink<DebuggerSink>("debugger"));
+    }
+#endif
     quill::Backend::start();
     return true;
 }
 
 quill::Logger* GetLogCategoryLogger(const char* name)
 {
-    if (!fileSink)
+    if (sinks.empty())
     {
         return nullptr;
     }
-    if (auto* logger = quill::Frontend::get_logger(name))
+    quill::Logger* logger = quill::Frontend::get_logger(name);
+    if (!logger)
     {
-        return logger;
+        logger = quill::Frontend::create_or_get_logger(name, sinks, pattern);
+        logger->set_log_level(quill::LogLevel::TraceL3);
     }
-    auto* logger = consoleSink
-        ? quill::Frontend::create_or_get_logger(name, {fileSink, consoleSink}, pattern)
-        : quill::Frontend::create_or_get_logger(name, fileSink, pattern);
-    logger->set_log_level(quill::LogLevel::TraceL3);
     return logger;
 }
 
 void SetLogLevel(quill::LogLevel minimumLevel)
 {
-    if (fileSink)
+    for (auto* logger : quill::Frontend::get_all_loggers())
     {
-        fileSink->set_log_level_filter(minimumLevel);
-    }
-    if (consoleSink)
-    {
-        consoleSink->set_log_level_filter(minimumLevel);
+        logger->set_log_level(minimumLevel);
     }
 }
 
@@ -112,15 +138,10 @@ void FlushLogger()
 
 void ShutdownLogger()
 {
-    if (!fileSink)
-    {
-        return;
-    }
     for (auto* logger : quill::Frontend::get_all_loggers())
     {
         quill::Frontend::remove_logger_blocking(logger);
     }
     quill::Backend::stop();
-    fileSink.reset();
-    consoleSink.reset();
+    sinks.clear();
 }

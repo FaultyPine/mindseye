@@ -31,7 +31,8 @@ Then there's no "bulk data" versus "metadata", it's all just assets. We can of c
   - ArenaAlloc tries to grow by its original capacity which exceeds the root arena's remaining space and triggers fatal assert
   - underlying problem is texture payloads use engineArena, which is never cleared
   - changing scenes clears engineSceneAllocator
-  - 
+- better entity/transform support for gltf imports (VirtualCity)
+  - most important part is parent/child entity transform hierarchy
 ============================
 
 ### Roadmap
