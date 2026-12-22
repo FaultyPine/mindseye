@@ -32,17 +32,26 @@ EditorContext& meEditorGetCtx()
 	return *GetEngineCtx()->editor;
 }
 
+static void QueueAssetNotification(MAID id, const char* action)
+{
+	meExternalCommand cmd = {};
+	cmd.type = meExternalCommandType_MainThreadCmd;
+	cmd.mainThreadCmd.fn = [id, action]()
+	{
+		StringView diskPath = meAssetIndexGetFilesystemPath(id);
+		ImGui::InsertNotification({ImGuiToastType::Info, 3000,
+			StringFormatTmp("Finished %s " STRING_FMT, action, STRING_VAARGS(diskPath)).cstr()});
+	};
+	meSendExternalCommand(cmd);
+}
+
 void meEditorOnAssetFinishedLoading(meEventPayload payload)
 {
-	const MAID& id = *(MAID*)payload.payload;
-	StringView diskPath = meAssetIndexGetFilesystemPath(id);
-	ImGui::InsertNotification({ImGuiToastType::Info, 3000, StringFormatTmp("Finished loading " STRING_FMT, STRING_VAARGS(diskPath)).cstr()});
+	QueueAssetNotification(*(MAID*)payload.payload, "loading");
 }
 void meEditorOnAssetFinishedWriting(meEventPayload payload)
 {
-	const MAID& id = *(MAID*)payload.payload;
-	StringView diskPath = meAssetIndexGetFilesystemPath(id);
-	ImGui::InsertNotification({ImGuiToastType::Info, 3000, StringFormatTmp("Finished writing " STRING_FMT, STRING_VAARGS(diskPath)).cstr()});
+	QueueAssetNotification(*(MAID*)payload.payload, "writing");
 }
 
 // editor render override for meFsPath
