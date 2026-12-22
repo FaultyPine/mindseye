@@ -79,7 +79,7 @@ void meSceneManager::ChangeCurrentSceneAsync(StringView filename)
             GetEngineCtx()->sceneSystem->rootScene = *asset;
             meEventPayload payload = {asset};
             GetEngineCtx()->userApp.ActiveCallbacks().onSceneLoaded(payload);
-        }    
+        }
     });
 }
 
@@ -160,6 +160,7 @@ struct meSceneAssetLoader : public meAssetLoader
 		{
             return meAssetImportGltfScene(importThis);
 		}
+		LOG_ERROR(Scene, "Failed to import scene because the file being imported doesn't have a known gltf extension (.gltf, .glb)");
         return false;
     }
 
@@ -194,4 +195,3 @@ struct meSceneAssetLoader : public meAssetLoader
 };
 
 MEEVENT_REGISTER_STATIC(registerAssetLoader, meSceneAssetLoader::RegisterAssetLoader);
-
