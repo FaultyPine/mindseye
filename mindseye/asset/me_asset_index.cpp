@@ -198,10 +198,11 @@ void OnFoundAssetFile(
     {
         auto assetToPathMap = assetIndex.assetToPathMap.access();
         auto pathToAssetsMap = assetIndex.pathToAssetsMap.access();
-        auto serializedUniqueIdentifiers = assetIndex.serializedUniqueIdentifiers.access();
 
     	(*assetToPathMap)[header.assetHeader] = filepath;
     	(*pathToAssetsMap)[filepath] = header.assetHeader;
+    }{ // the hash is a bit more eckshponsive so it has it's own lock scope
+        auto serializedUniqueIdentifiers = assetIndex.serializedUniqueIdentifiers.access();
     	(*serializedUniqueIdentifiers)[header.assetHeader] = HashBytesL((u8*)sourceData.data, sourceData.size);
     }
 	for (DynArray_Foreach(header.dependencies, i))
