@@ -141,10 +141,10 @@ struct meTaskManager : public tf::Executor
         {
             while (!shouldStop())
             {
-                meThreadSleep(1);
+                meThreadSleep(0);
             }
         }
-        else
+        else if (!shouldStop())
         {
             corun_until(shouldStop);
         }
