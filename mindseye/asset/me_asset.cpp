@@ -1,7 +1,6 @@
 #include "core/me_log.h"
 #include "core/me_memory.h"
 #include "core/me_scope_exit.h"
-#include "core/thread/me_thread.h"
 #include "core/me_serialize.h"
 #include "core/me_app.h"
 #include "core/me_profile.h"
@@ -22,7 +21,7 @@ ME_DEFINE_LOG_CATEGORY(Asset);
 
 MEEVENT_DECLARE_STATIC(registerAssetLoader);
 
-constexpr bool MEASSET_DEBUG_SINGLETHREADED_LOAD = BUILD_DEBUG;
+constexpr bool MEASSET_DEBUG_SINGLETHREADED_LOAD = false;
 constexpr u32 NUM_ASSET_COMPILER_THREADS = MEASSET_DEBUG_SINGLETHREADED_LOAD ? 1 : 4;
 
 MEAPI meAssetSystem& meAssetSystemGet()
@@ -315,6 +314,7 @@ meAssetLoadStage meAssetLoader::meAssetWaitForLoadstage(
 	for (u32 i = 0; i < assets.size; i++)
 	{
         MAID maid = assets[i];
+        // TODO: event based wait instead of wait loop
         bool finished = tasks.WaitUntil([maid, loadStage]()
         {
             meAsset* asset = meAssetTryGetTemplate(maid);

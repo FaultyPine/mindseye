@@ -1,13 +1,13 @@
 #pragma once
 
-#include "core/me_core.h"
+#include "core/containers/me_span.h"
 
 struct MEREFLECT(type) meGPUBuffer
 {
     MEREFLECT(exclude)
 	u32 bufferHandle = U32_INVALID_ID;
 	MEREFLECT(payload)
-    meSpan cpuData = {};
+    meSpanShared cpuData = {};
 
 	bool IsValid() const { return bufferHandle != U32_INVALID_ID && cpuData; }
 };

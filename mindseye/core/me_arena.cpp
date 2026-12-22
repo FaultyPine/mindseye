@@ -103,7 +103,7 @@ const char* ArenaGetName(Arena* arena)
 
 void* ArenaAlloc(Arena* arena, size_t alloc_size)
 {
-    // BOOKMARK: TODO: Make threadsafe
+    // TODO: Make threadsafe
     if (!arena)
     {
         return nullptr;

@@ -5,8 +5,6 @@
 #include "bgfx_backend.h"
 
 
-#include "core/me_core.h"
-#include "core/me_math.h"
 #include "scene/me_scene.h"
 #include "render/me_mesh.h"
 #include "render/me_material.h"
@@ -14,12 +12,12 @@
 #include "core/me_string.h"
 #include "scene/me_entity.h"
 #include "core/me_scope_exit.h"
+#include "core/containers/me_span.h"
 
 #include "external/cgltf.h"
 #include "tracy/TracyC.h"
 
 #include "bgfx/bgfx/include/bgfx/bgfx.h"
-#include "bgfx/bgfx/src/config.h"
 #include "bgfx/bx/include/bx/bx.h"
 
 #include "external/bgfx/bgfx/examples/common/imgui/imgui.h"
@@ -354,8 +352,29 @@ static bgfx::UniformType::Enum meShaderUniformTypeToBgfx(meUniformDataType type)
 	return bgfx::UniformType::Enum::Sampler;
 }
 
+// refcounted memory that bgfx can use and keep alive
+// so if we remove all refs to it, and bgfx still needs it it'll stay around until bgfx is done
+const bgfx::Memory* MakeUploadRef(const meSpanShared& shrSpan)
+{
+    bgfx::ReleaseFn releaseFn = nullptr;
+    void* userData = nullptr;
+    if (shrSpan.owner)
+	{
+	    // owning span means we provide our own release function, and make sure a ref is kept that is owned by bgfx
+		releaseFn = +[](void* allocation, void* userData)
+    	{
+            meSharedPtr<void>* ptr = (meSharedPtr<void>*)userData;
+            // runs dtor on the shared ptr. This way, bgfx's release fn releases "their" side of the refcount
+            MEDELETE(GetDefaultAllocator(), meSharedPtr<void>, ptr);
+    	};
+		userData = MENEW(GetDefaultAllocator(), meSharedPtr<void>, shrSpan.owner);
+	}
+	// else... non-owning span means we give bgfx a non-owning ref
+	return bgfx::makeRef(shrSpan.data, shrSpan.size, releaseFn, userData);
+}
+
 u64 BgfxRendererBackend::CreateVertexBuffer(
-	meSpan bufferMem, 
+	const meSpanShared& bufferMem,
 	meMeshVertexLayoutType layout)
 {
     ME_PROFILE_FUNCTION();
@@ -364,10 +383,10 @@ u64 BgfxRendererBackend::CreateVertexBuffer(
 		// if Index bit is specified, no other bits may be specified
 		// (Cannot interleave index buffers with other data)
 		ME_ASSERT((layout & (~(NTH_BIT(meMeshVertexLayoutType_Index16) | NTH_BIT(meMeshVertexLayoutType_Index32)))) == 0);
-		u32 result = bgfx::createIndexBuffer(bgfx::makeRef(bufferMem.data, bufferMem.size), TEST_BIT(layout, meMeshVertexLayoutType_Index32) ? BGFX_BUFFER_INDEX32 : BGFX_BUFFER_NONE).idx;
+		u32 result = bgfx::createIndexBuffer(MakeUploadRef(bufferMem), TEST_BIT(layout, meMeshVertexLayoutType_Index32) ? BGFX_BUFFER_INDEX32 : BGFX_BUFFER_NONE).idx;
 		return result;
 	}
-	bgfx::VertexLayout v_layout; 
+	bgfx::VertexLayout v_layout;
 	v_layout.begin();
 	if (TEST_BIT(layout, meMeshVertexLayoutType_Position)) v_layout.add(bgfx::Attrib::Position,  3, bgfx::AttribType::Float);
 	if (TEST_BIT(layout, meMeshVertexLayoutType_Normal)) v_layout.add(bgfx::Attrib::Normal,  3, bgfx::AttribType::Float);
@@ -376,12 +395,12 @@ u64 BgfxRendererBackend::CreateVertexBuffer(
 	if (TEST_BIT(layout, meMeshVertexLayoutType_Color)) v_layout.add(bgfx::Attrib::Color0,  4, bgfx::AttribType::Float);
 	if (TEST_BIT(layout, meMeshVertexLayoutType_Weights)) v_layout.add(bgfx::Attrib::Weight,  1, bgfx::AttribType::Float);
 	v_layout.end();
-	u32 result = bgfx::createVertexBuffer(bgfx::makeRef(bufferMem.data, bufferMem.size), v_layout).idx;
+	u32 result = bgfx::createVertexBuffer(MakeUploadRef(bufferMem), v_layout).idx;
 	return result;
 }
 
 u64 BgfxRendererBackend::CreateShaderUniform(
-	StringView name, 
+	StringView name,
 	meUniformDataType type)
 {
 	u64 result = bgfx::createUniform(name.cstr(), meShaderUniformTypeToBgfx(type)).idx;
@@ -415,10 +434,10 @@ void BgfxRendererBackend::DestroyShaderProgram(u64 programHandle)
 	bgfx::destroy(bgfx::ProgramHandle{ static_cast<u16>(programHandle) });
 }
 
-u64 BgfxRendererBackend::UploadTextureToGPU(meSpan textureMem, u32 channels, u32 width, u32 height)
+u64 BgfxRendererBackend::UploadTextureToGPU(const meSpanShared& textureMem, u32 channels, u32 width, u32 height)
 {
     ME_PROFILE_FUNCTION();
-	const bgfx::Memory* imgMem = bgfx::makeRef(textureMem.data, textureMem.size);
+	const bgfx::Memory* imgMem = MakeUploadRef(textureMem);
 	bgfx::TextureFormat::Enum format = bgfx::TextureFormat::Enum::RGBA8;
 	if (channels == 3)
 	{
@@ -447,7 +466,7 @@ void* BgfxRendererBackend::RenderScene(RenderInput* input)
 	dde.drawGrid(Axis::Y, { 0.0f, 0.0f, 0.0f }, 50);
 	ME_ON_SCOPE_EXIT([&dde](){ dde.end(); });
 
-	
+
 	// TODO: editor toggle?
     //const meCamera& cam = input->scene.mainCamera;
 	const meCamera& cam = input->editorCtx.editorCamera;
@@ -557,20 +576,20 @@ void BgfxRendererBackend::PushLine(
 void BgfxRendererBackend::Push2DBox(
 		const glm::vec2& start,
 		const glm::vec2& end,
-		const glm::vec4& color) 
+		const glm::vec4& color)
 {
 	bgfx::TextureHandle tex = bgfx::TextureHandle { static_cast<u16>(meTextureGetPool().GetBadData().buffer.bufferHandle) };
 	renderScreenSpaceQuad(
-		glm::mat4(), 0, 
+		glm::mat4(), 0,
 		bgfx::ProgramHandle(), start.x, start.y, end.x - start.x, end.y - start.y, tex);
 }
 
 bgfx::VertexLayout PosTexCoord0Vertex::ms_layout;
 
 void BgfxRendererBackend::renderScreenSpaceQuad(const glm::mat4& proj,
-						   uint8_t _view, 
-						   bgfx::ProgramHandle _program, 
-						   float _x, float _y, float _width, float _height, 
+						   uint8_t _view,
+						   bgfx::ProgramHandle _program,
+						   float _x, float _y, float _width, float _height,
 						   bgfx::TextureHandle tex)
 {
 	bgfx::TransientVertexBuffer tvb;
@@ -583,7 +602,7 @@ void BgfxRendererBackend::renderScreenSpaceQuad(const glm::mat4& proj,
 	}
 	if (bgfx::allocTransientBuffers(&tvb, PosTexCoord0Vertex::ms_layout, 4, &tib, 6) )
 	{
-		
+
 		PosTexCoord0Vertex* vertex = (PosTexCoord0Vertex*)tvb.data;
 
 		float zz = 0.0f;
@@ -638,11 +657,11 @@ void BgfxRendererBackend::renderScreenSpaceQuad(const glm::mat4& proj,
 		bgfx::setViewTransform(0, glm::value_ptr(view), glm::value_ptr(proj));
 
 
-		bgfx::setState(BGFX_STATE_WRITE_RGB 
-					   | BGFX_STATE_WRITE_A 
-					   | BGFX_STATE_WRITE_Z 
-					   | BGFX_STATE_DEPTH_TEST_LESS 
-					   //| BGFX_STATE_CULL_CCW 
+		bgfx::setState(BGFX_STATE_WRITE_RGB
+					   | BGFX_STATE_WRITE_A
+					   | BGFX_STATE_WRITE_Z
+					   | BGFX_STATE_DEPTH_TEST_LESS
+					   //| BGFX_STATE_CULL_CCW
 					   | BGFX_STATE_MSAA);
 		bgfx::setTexture(0, screenQuadSampler, tex);
 		bgfx::setIndexBuffer(&tib);

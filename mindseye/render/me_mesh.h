@@ -2,12 +2,10 @@
 
 struct RendererFrontend;
 
-#include "core/me_core.h"
 #include "me_gpu.h"
 #include "core/me_resourcepool.h"
 #include "render/me_material.h"
 #include "scene/me_transform.h"
-#include "core/me_filesystem.h"
 
 
 typedef meResource meMeshID;
@@ -37,7 +35,7 @@ struct MEREFLECT(type) meMesh : public meBaseAsset
 
     u32 indexLayout = meMeshVertexLayoutType_Index16;
     BoundingBox meshBounds = {};
-    
+
 	meTypedAsset<MAMaterial> material = {};
 
 	bool IsLoaded() const { return vertBuffer.IsValid(); }
@@ -72,10 +70,10 @@ struct meMeshPool : public meResourcePool<meMesh>
 
 	void Load(
         meMeshID outMeshHandle,
-		meSpan vertBuffer,
-		meSpan idx16Buffer,
-		meSpan normBufferOpt = {},
-		meSpan texcoordBufferOpt = {},
+		meSpanShared vertBuffer,
+		meSpanShared idx16Buffer,
+		meSpanShared normBufferOpt = {},
+		meSpanShared texcoordBufferOpt = {},
 		meMaterialID materialIDOpt = {},
 		StringView nameOpt = {});
 };

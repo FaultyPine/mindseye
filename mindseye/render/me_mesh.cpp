@@ -5,11 +5,9 @@
 #include "external/cgltf.h"
 #include "asset/me_asset_import_gltf.h"
 #include "render/me_material.h"
-#include "core/containers/dynarray.h"
 #include "render/renderer_frontend.h"
 #include "core/me_math.h"
 #include "core/me_scope_exit.h"
-#include "core/me_filesystem.h"
 #include "platform/me_os.h"
 
 #define PAR_SHAPES_IMPLEMENTATION
@@ -33,10 +31,10 @@ meMeshPool& meMeshPoolGet()
 
 void meMeshPool::Load(
     meMeshID outMeshHandle,
-	meSpan vertBuffer,
-	meSpan idx16Buffer,
-	meSpan normBufferOpt,
-	meSpan texcoordBufferOpt,
+	meSpanShared vertBuffer,
+	meSpanShared idx16Buffer,
+	meSpanShared normBufferOpt,
+	meSpanShared texcoordBufferOpt,
 	meMaterialID materialIDOpt,
 	StringView nameOpt)
 {
@@ -44,22 +42,22 @@ void meMeshPool::Load(
 	meMeshPool& meshPool = meMeshPoolGet();
 	RendererFrontend& renderer = RendererGetMain();
 	meMesh& outMesh = meshPool.Get(outMeshHandle);
-	
+
 	outMesh.vertBuffer.cpuData = vertBuffer;
 	outMesh.vertBuffer.bufferHandle = renderer.CreateVertexBuffer(outMesh.vertBuffer.cpuData, NTH_BIT(meMeshVertexLayoutType_Position));
-	
+
 	if (idx16Buffer)
 	{
 		outMesh.idxBuffer.cpuData = idx16Buffer;
 		outMesh.idxBuffer.bufferHandle = renderer.CreateVertexBuffer(outMesh.idxBuffer.cpuData, NTH_BIT(meMeshVertexLayoutType_Index16));
 	}
-	
+
 	if (normBufferOpt)
 	{
 		outMesh.normBuffer.cpuData = normBufferOpt;
 		outMesh.normBuffer.bufferHandle = renderer.CreateVertexBuffer(outMesh.normBuffer.cpuData, NTH_BIT(meMeshVertexLayoutType_Normal));
 	}
-	
+
 	if (texcoordBufferOpt)
 	{
 		outMesh.texcoordBuffer.cpuData = texcoordBufferOpt;
@@ -138,7 +136,7 @@ void GenCylinderMesh(meMeshID handle, u32 resolution, meMaterialID material)
     const float bottom[] = {0, 0, 0};
     const float top[] = {0, 0, 1};
     const float up[] = {0, 0, 1};
-    par_shapes_mesh* caps[] = 
+    par_shapes_mesh* caps[] =
     {
         par_shapes_create_disk(1, segments, bottom, up),
         par_shapes_create_disk(1, segments, top, up)

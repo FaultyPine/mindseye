@@ -1,7 +1,6 @@
 #pragma once
 
 #include "mindseye/core/me_defines.h"
-#include "mindseye/core/me_arena.h"
 #include "mindseye/core/me_string.h"
 #include "mindseye/core/containers/dynarray.h"
 #include "platform/me_input.h"

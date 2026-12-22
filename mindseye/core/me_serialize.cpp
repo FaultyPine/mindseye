@@ -1,7 +1,6 @@
 #include "core/me_log.h"
 #include "me_serialize.h"
 
-#include "core/me_scope_exit.h"
 #include "reflector/reflection_types.h"
 #include "platform/me_os.h"
 #include "core/me_math.h"
@@ -100,6 +99,7 @@ static void DeserializePrologue(const SerializationContext& ctx)
 	ME_ASSERT(ctx.typeDesc);
 	ME_ASSERT(ctx.outResult);
 	ME_ASSERT(ctx.source.data);
+	ME_ASSERT(ctx.source.owner);
 	ME_ASSERT(ctx.dest.data);
 	ME_ASSERT(ctx.dest.size == ctx.typeDesc->size);
 	ME_ASSERT(!ctx.chunker);
@@ -375,7 +375,7 @@ bool sizedBufferSerializer(
 {
 	ME_ASSERT(ctx.chunker);
 	meSpan& span = *(meSpan*)ctx.source.data;
-	ctx.chunker->DoBytes(span);
+	ctx.chunker->DoBytes(span, ctx.allocator);
 	return true;
 }
 
@@ -385,14 +385,59 @@ bool sizedBufferDeserializer(
 {
 	meSpan* outputSpan = (meSpan*)ctx.dest.data;
 	ME_ASSERT(ctx.chunker);
-	if (ctx.chunker->IsReadMode() && outputSpan->data)
-	{
-		ME_ASSERT(ctx.allocator);
-		MEFREE(ctx.allocator, outputSpan->data);
-		*outputSpan = {};
-	}
+	ME_ASSERT(!*outputSpan); // we should be deserializing into a default-initialized buffer
 	ctx.chunker->DoBytes(*outputSpan, ctx.allocator);
-	return true;
+	return ctx.chunker->IsValid();
+}
+
+void spanSharedDestroy(const meTypeDescriptor&, DestroyContext& ctx)
+{
+    // just releasing the refcount
+    *(meSpanShared*)ctx.data = meSpanShared{};
+}
+
+bool spanSharedDeepCopy(const meTypeDescriptor&, SerializationContext& ctx)
+{
+    // we dont actually deep copy the content (just bump ref), since that's the whole point of the shared ptr
+    new (ctx.dest.data) meSpanShared(*(meSpanShared*)ctx.source.data);
+    return true;
+}
+
+bool spanSharedDeserializer(
+    const meTypeDescriptor& typeDesc,
+    SerializationContext& ctx)
+{
+    meSpanShared& destSpan = *(meSpanShared*)ctx.dest.data;
+    ME_ASSERT(!destSpan); // we should be deserializing into a default-initialized buffer
+    // DoBytes normally copies the content, but we can avoid doing that here
+    // nullptr for the read allocator indicates that we just get a non-owning span deserialized into destSpan
+    ctx.chunker->DoBytes(destSpan, nullptr);
+    if (!ctx.chunker->IsValid())
+    {
+        return false;
+    }
+    if (!destSpan.size)
+    {
+        destSpan = {};
+        return true;
+    }
+    // individual fields don't get their "source" set during deserialization (aka reads)
+    // the actual allocated buffer we care about lives at the root-level call to the deserialize function
+    // since it's shared, we can just refcount it here to persist that memory for the lifetime of this object
+    // so we don't need to re-copy it
+    if (ctx.rootContext && ctx.rootContext->source.owner)
+    {
+        destSpan.owner = ctx.rootContext->source.owner;
+        return true;
+    }
+    // if there was no owning memory, we need to start ownership here
+    meAllocator* allocator = ctx.allocator;
+    Allocation copy = MEALLOC(allocator, destSpan.size);
+    BufferCopy(copy, destSpan);
+    destSpan = meSpanShared(copy, meSharedPtr<void>(copy.data, [allocator](void* ptr){
+        MEFREE(allocator, ptr);
+    }));
+    return true;
 }
 
 static meAllocator* meStringDeserializerAllocatorOrDefault(const SerializationContext& ctx)
@@ -582,7 +627,7 @@ bool meAssetSerializerFn(const meTypeDescriptor&, SerializationContext& ctx)
 		return false;
 	}
 	AddAssetDependency(&serializedHeader->dependencies, assetId, ctx.allocator);
-	return ChunkWithTypeDescriptor(TD_MAID, *ctx.chunker, &assetId, ctx.allocator, nullptr, nullptr, ctx.rootContext);
+	return ChunkWithTypeDescriptor(TD_MAID, *ctx.chunker, &assetId, ctx.allocator, ctx.parentType, ctx.outResult, ctx.rootContext);
 }
 
 bool meAssetDeserializerFn(const meTypeDescriptor& td, SerializationContext& ctx)

@@ -59,8 +59,10 @@ struct meChunker
     template<typename T, u32 N>
     void DoArray(T (&arr)[N]) { DoArray(arr, N); }
 
-    // Size stored as u32 prefix. read_allocator required in Read mode.
-    void DoBytes(meSpan& span, meAllocator* read_allocator = nullptr);
+    // Size stored as u32 prefix
+    // read allocator provided means we make a copy of the data into the chunker
+    // nullptr read allocator means we won't "own" the memory, which gives us a non-owning span
+    void DoBytes(meSpan& span, meAllocator* readAllocator = nullptr);
 
     // Stores ptr as a byte offset from base. Reconstructs on load.
     template<typename T>

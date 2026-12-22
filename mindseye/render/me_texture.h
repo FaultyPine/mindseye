@@ -39,7 +39,7 @@ struct meTextureLoadParams
 	u32 numLayers = 1;
 	meTextureFormat textureFormat = meTextureFormat_UNK;
 	u64 flags = 0;
-	meSpan mem = {};
+	meSpanShared mem = {};
 };
 
 struct meTexturePool : public meResourcePool<meTexture>
@@ -136,33 +136,33 @@ enum meTextureSamplingFlags_
 
 	ME_SAMPLER_NONE =                         ME_UINT32_C(0x00000000),
 	ME_SAMPLER_SAMPLE_STENCIL =               ME_UINT32_C(0x00100000), //!< Sample stencil instead of depth.
-	ME_SAMPLER_POINT = (0 
-                        | ME_SAMPLER_MIN_POINT 
-                        | ME_SAMPLER_MAG_POINT 
+	ME_SAMPLER_POINT = (0
+                        | ME_SAMPLER_MIN_POINT
+                        | ME_SAMPLER_MAG_POINT
                         | ME_SAMPLER_MIP_POINT),
 
-    ME_SAMPLER_UVW_MIRROR = (0 
-                            | ME_SAMPLER_U_MIRROR 
-                            | ME_SAMPLER_V_MIRROR 
+    ME_SAMPLER_UVW_MIRROR = (0
+                            | ME_SAMPLER_U_MIRROR
+                            | ME_SAMPLER_V_MIRROR
                             | ME_SAMPLER_W_MIRROR),
 
-    ME_SAMPLER_UVW_CLAMP = (0 
-                            | ME_SAMPLER_U_CLAMP 
-                            | ME_SAMPLER_V_CLAMP 
+    ME_SAMPLER_UVW_CLAMP = (0
+                            | ME_SAMPLER_U_CLAMP
+                            | ME_SAMPLER_V_CLAMP
                             | ME_SAMPLER_W_CLAMP),
 
-    ME_SAMPLER_UVW_BORDER = (0 
-                            | ME_SAMPLER_U_BORDER 
-                            | ME_SAMPLER_V_BORDER 
+    ME_SAMPLER_UVW_BORDER = (0
+                            | ME_SAMPLER_U_BORDER
+                            | ME_SAMPLER_V_BORDER
                             | ME_SAMPLER_W_BORDER),
 
-    ME_SAMPLER_BITS_MASK = (0 
-                            | ME_SAMPLER_U_MASK 
-                            | ME_SAMPLER_V_MASK 
-                            | ME_SAMPLER_W_MASK 
-                            | ME_SAMPLER_MIN_MASK 
-                            | ME_SAMPLER_MAG_MASK 
-                            | ME_SAMPLER_MIP_MASK 
+    ME_SAMPLER_BITS_MASK = (0
+                            | ME_SAMPLER_U_MASK
+                            | ME_SAMPLER_V_MASK
+                            | ME_SAMPLER_W_MASK
+                            | ME_SAMPLER_MIN_MASK
+                            | ME_SAMPLER_MAG_MASK
+                            | ME_SAMPLER_MIP_MASK
                             | ME_SAMPLER_COMPARE_MASK),
 };
 

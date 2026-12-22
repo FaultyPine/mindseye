@@ -2,6 +2,7 @@
 #include "asset/me_asset_import_gltf.h"
 #include "asset/me_asset_index.h"
 #include "core/me_app.h"
+#include "core/me_filesystem.h"
 #include "core/containers/me_blocklist.h"
 #include "core/containers/me_map.h"
 #include "external/stb/stb_image.h"

@@ -5,11 +5,9 @@
 #include "imgui_node_editor.h"
 #include "external/bgfx/bgfx/3rdparty/dear-imgui/imgui.h"
 
-#include "core/me_core.h"
 #include "core/me_app.h"
 #include "core/me_log.h"
 #include "core/me_command.h"
-#include "scene/me_entity.h"
 #include "asset/me_asset.h"
 #include "core/thread/me_task.h"
 #include "asset/me_asset_index.h"

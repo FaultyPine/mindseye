@@ -13,6 +13,7 @@
 #include "asset/me_asset_index.h"
 #include "core/thread/me_thread.h"
 #include "editor/me_editor.h"
+#include "core/me_filesystem.h"
 
 #include "render/me_material.h"
 #include "render/me_texture.h"

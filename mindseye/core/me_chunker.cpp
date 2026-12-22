@@ -55,13 +55,20 @@ void meChunker::DoBytes(meSpan& span, meAllocator* readAllocator)
             SetMeasureMode();
             return;
         }
-        ME_ASSERT(readAllocator);
-        span = size ? meSpan(MEALLOC(readAllocator, size)) : meSpan{};
+        if (readAllocator != nullptr)
+        {
+            span = size ? meSpan(MEALLOC(readAllocator, size)) : meSpan{};
+        }
+        else
+        {
+            // no read allocator - at the time of writing - indicates that we wont be "owning" the data.
+            // so just return a non-owning span on it (avoids a copy)
+            span = m_data.Subspan(m_offset, size);
+            m_offset += size;
+            return;
+        }
     }
-    if (size)
-    {
-        DoBinaryVoid(span.data, size);
-    }
+    DoBinaryVoid(span.data, size);
 }
 
 void meChunker::DoString(String& str, meAllocator* readAllocator)

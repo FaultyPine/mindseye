@@ -72,8 +72,10 @@ struct meSpanTyped : public meSpan
 };
 
 // a null owner indicates borrowed/non-owning memory
-struct meSpanShared : public meSpan
+struct MEREFLECT(type, Deserializer=spanSharedDeserializer, Destroy=spanSharedDestroy, DeepCopy=spanSharedDeepCopy)
+meSpanShared : public meSpan
 {
+    MEREFLECT(exclude)
     meSharedPtr<void> owner;
 
     meSpanShared() = default;
