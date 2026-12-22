@@ -323,8 +323,7 @@ int main(int argc, char** argv)
         for (const char* source : files)
         {
             if (!endsWith(source, ".cpp") || equal(source, fullPath("mindseye/reflector/me_reflector.cpp")) ||
-                equal(source, fullPath("mindseye/platform/driver.cpp")) ||
-                strstr(source, "/vulkan_backend/") != nullptr)
+                equal(source, fullPath("mindseye/platform/driver.cpp")))
             {
                 continue;
             }
