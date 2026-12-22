@@ -48,19 +48,24 @@ static bool DecodeImage(meTexture& texture, meAllocator* allocator, meSpan bytes
         return false;
     }
     s32 width, height, numChannels;
-    u8* pixels = stbi_load_from_memory((u8*)bytes.data, (s32)bytes.size, &width, &height, &numChannels, STBI_rgb_alpha);
+    u8* pixels = stbi_load_from_memory((u8*)bytes.data, (s32)bytes.size, &width, &height, &numChannels, STBI_default);
     if (!pixels)
     {
         LOG_ERROR(AssetImportGltf, "Failed to decode image: {}", stbi_failure_reason());
         return false;
     }
-    // since we hardcode rgb_alpha
-    ME_ASSERT(numChannels == 4);
-    texture.textureFormat = meTextureFormat_RGBA8;
+    if (numChannels == 3)
+    {
+        texture.textureFormat = meTextureFormat_RGB8;
+    }
+    else if (numChannels == 4)
+    {
+        texture.textureFormat = meTextureFormat_RGBA8;
+    }
 
     texture.width = width;
     texture.height = height;
-    texture.buffer.cpuData = MEALLOC(allocator, (u64)width * height * 4);
+    texture.buffer.cpuData = MEALLOC(allocator, (u64)width * height * numChannels);
     ME_MEMCPY(texture.buffer.cpuData.data, pixels, texture.buffer.cpuData.size);
     stbi_image_free(pixels);
     return true;
@@ -338,6 +343,7 @@ struct GltfImport
         meTexture& texture = engine.textureSystem->Get(color);
         StringFormatIntoBuf(texture.name, "Base Color");
         texture.width = texture.height = 1;
+        texture.textureFormat = meTextureFormat_RGBA8;
         u32* pixel = MEALLOC(engine.textureSystem->GetPayloadAllocator(), sizeof(u32));
         *pixel = PackFloatsToU32(rgba.r, rgba.g, rgba.b, rgba.a);
         texture.buffer.cpuData = meSpan(pixel, sizeof(u32));

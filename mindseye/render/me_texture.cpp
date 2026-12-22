@@ -9,6 +9,7 @@ ME_DEFINE_LOG_CATEGORY(TextureSystem);
 
 void meTextureInitialize(EngineContext* ctx)
 {
+    ME_PROFILE_FUNCTION();
     RendererFrontend& renderer = RendererGetMain();
     {
         ctx->textureSystem = MENEW(&ctx->engineArena, meTexturePool, &ctx->engineArena, &ctx->engineArena);
@@ -40,13 +41,14 @@ void meTextureInitialize(EngineContext* ctx)
         meMaterialTextureType texType = meMaterialTextureType::Diffuse;
         StringView diffuseTexUniformName = meMaterialGetTextureTypeName(texType);
         plainWhite1x1.sampler = renderer.CreateShaderUniform(diffuseTexUniformName, meUniformDataType::UNIFORM_SAMPLER);
+        plainWhite1x1.textureFormat = meTextureFormat_RGBA8;
 
         const glm::vec4 defaultRGBA = glm::vec4(1);
         const float* rgba = glm::value_ptr(defaultRGBA);
         u32* pixel = MEALLOC(renderer.rendererPersistentAllocator, sizeof(u32));
         *pixel = PackFloatsToU32(rgba[0], rgba[1], rgba[2], rgba[3]);
         meSpan pixels(pixel, sizeof(u32));
-        u32 tex = renderer.UploadTextureToGPU(pixels, 4, 1, 1);
+        u32 tex = renderer.UploadTextureToGPU(pixels, GetChannelsFromTextureFormat(plainWhite1x1.textureFormat), 1, 1);
         meGPUBuffer diffuseTextureMem = meGPUBuffer{.bufferHandle = tex, .cpuData = pixels};
         if (diffuseTextureMem.IsValid())
         {
@@ -62,12 +64,14 @@ meTexturePool& meTextureGetPool()
 	return *GetEngineCtx()->textureSystem;
 }
 
-static u32 GetChannelsFromTextureFormat(meTextureFormat format)
+u32 GetChannelsFromTextureFormat(meTextureFormat format)
 {
 	switch (format)
 	{
 		case meTextureFormat_RGBA8:
 			return 4;
+		case meTextureFormat_RGB8:
+		    return 3;
 		default: ME_ASSERT(false);
 	}
 	return 0;

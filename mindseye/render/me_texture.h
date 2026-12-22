@@ -13,6 +13,7 @@ enum meTextureFormat_
 {
 	meTextureFormat_UNK = 0,
 	meTextureFormat_RGBA8,
+	meTextureFormat_RGB8,
 };
 
 typedef meResource meTextureID;
@@ -53,7 +54,7 @@ void meTextureInitialize(EngineContext* ctx);
 
 meTexturePool& meTextureGetPool();
 
-
+u32 GetChannelsFromTextureFormat(meTextureFormat format);
 
 
 

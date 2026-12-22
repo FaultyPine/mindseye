@@ -1,4 +1,3 @@
-#include "common/TracyApi.h"
 #include "core/me_log.h"
 #include "core/me_app.h"
 #include "me_editor.h"
@@ -22,7 +21,6 @@
 #include "core/thread/me_task.h"
 #include "asset/me_asset_index.h"
 #include "scene/me_scene.h"
-#include "core/me_scope_exit.h"
 #include "core/me_filesystem.h"
 
 ME_DEFINE_LOG_CATEGORY(Editor);
