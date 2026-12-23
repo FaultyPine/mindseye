@@ -325,6 +325,14 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
 				meOSSetCursorState(FREE, *osState);
 			}
 		} break;
+		case WM_CHAR:
+		{
+			if (osState->onTextInputCB)
+			{
+				osState->onTextInputCB((u16)wParam);
+			}
+			return 0;
+		}
 		case WM_KEYDOWN:
 		{
 			int virtualKeyCode = (int)wParam;

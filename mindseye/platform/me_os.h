@@ -14,12 +14,14 @@ struct WindowCreationParams
 };
 
 typedef void(*OnOSWindowResize)(s32 width, s32 height);
+typedef void(*OnOSTextInput)(u16 codeUnit);
 typedef void(*OnOSMouseMove)(s32 mx, s32 my);
 
 struct OSStateView
 {
     // TODO: make these events so multiple systems can subscribe
     OnOSWindowResize onResizeCB = nullptr;
+    OnOSTextInput onTextInputCB = nullptr;
 	meMouseInput mouseState = {};
 	meKeyboardInput keyboardState = {};
     u32 windowWidth = 0;

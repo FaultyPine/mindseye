@@ -212,6 +212,10 @@ void BgfxRendererBackend::Initialize(EngineContext* engine)
     bgfx::setViewRect(0, 0, 0, init.resolution.width, init.resolution.height);
 	ddInit(); // TODO: uses malloc/free for debugdraw, override with my own stuff
     imguiCreate();
+	GetEngineCtx()->osData->onTextInputCB = [](u16 codeUnit)
+	{
+		ImGui::GetIO().AddInputCharacterUTF16(codeUnit);
+	};
 	bgfx::touch(0);
 	bgfx::frame();
 }
