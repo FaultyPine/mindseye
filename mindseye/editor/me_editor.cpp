@@ -1,9 +1,14 @@
+#include "core/containers/me_span.h"
 #include "core/me_defines.h"
 #include "core/me_log.h"
 #include "core/me_app.h"
 #include "me_editor.h"
 
 #include "external/bgfx/bgfx/3rdparty/dear-imgui/imgui.h"
+#include "core/me_memory.h"
+#include "core/me_serialize.h"
+#include "core/me_string.h"
+#include "platform/me_os.h"
 
 #ifdef COMPILER_CLANG
 #pragma GCC diagnostic push
@@ -31,17 +36,22 @@ EditorContext& meEditorGetCtx()
 	return *GetEngineCtx()->editor;
 }
 
-static void QueueAssetNotification(MAID id, const char* action)
+static void QueueBasicNotification(StringView msg, ImGuiToastType type)
 {
-	meExternalCommand cmd = {};
+    String owningMsg = String(msg);
+    meExternalCommand cmd = {};
 	cmd.type = meExternalCommandType_MainThreadCmd;
-	cmd.mainThreadCmd.fn = [id, action]()
+	cmd.mainThreadCmd.fn = [owningMsg, type]()
 	{
-		StringView diskPath = meAssetIndexGetFilesystemPath(id);
-		ImGui::InsertNotification({ImGuiToastType::Info, 3000,
-			StringFormatTmp("Finished %s " STRING_FMT, action, STRING_VAARGS(diskPath)).cstr()});
+		ImGui::InsertNotification({type, 3000, owningMsg.cstr()});
 	};
 	meSendExternalCommand(cmd);
+}
+
+static void QueueAssetNotification(MAID id, const char* action)
+{
+    StringView diskPath = meAssetIndexGetFilesystemPath(id);
+    QueueBasicNotification(StringFormatTmp("Finished %s " STRING_FMT, action, STRING_VAARGS(diskPath)), ImGuiToastType::Info);
 }
 
 void meEditorOnAssetFinishedLoading(meEventPayload payload)
@@ -71,10 +81,9 @@ bool meStringEditorRender(EditorRenderContext& ctx)
 	return true;
 }
 
-// editor render override for meFsPath
-bool meFsPathEditorRender(EditorRenderContext& ctx)
+bool DrawPathForEditorRender(EditorRenderContext& ctx, meFilePickerFlags flags)
 {
-    meFsPath& fieldData = *(meFsPath*)ctx.data;
+    String& fieldData = *(String*)ctx.data;
 
 	float buttonWidth = ImGui::GetFrameHeight();
 	float spacing = ImGui::GetStyle().ItemInnerSpacing.x;
@@ -91,7 +100,7 @@ bool meFsPathEditorRender(EditorRenderContext& ctx)
 
     if (ImGui::SmallButton("+"))
     {
-        if (FilesystemPathPicker("Select a path", fieldData, NTH_BIT(meFilePickerFlags_FileMustExist)))
+        if (FilesystemPathPicker("Select a path", fieldData, flags))
         {
             return true;
         }
@@ -99,6 +108,15 @@ bool meFsPathEditorRender(EditorRenderContext& ctx)
     return false;
 }
 
+bool meFsPathEditorRender(EditorRenderContext& ctx)
+{
+    return DrawPathForEditorRender(ctx, meFilePickerFlags(0));
+}
+
+bool meFsFolderEditorRender(EditorRenderContext& ctx)
+{
+    return DrawPathForEditorRender(ctx, meFilePickerFlags(NTH_BIT(meFilePickerFlags_Folder)));
+}
 
 static void SetupImGuiDraculaStyle()
 {
@@ -286,6 +304,54 @@ static void DrawAssetInspector(EditorContext& editor, InspectorWindow& inspector
 }
 
 
+template <typename T>
+void saveConfigFn(void* data)
+{
+    meTaskGraph task = meTaskGraph::Create();
+    task.emplace([data](){
+        T* config = (T*)data;
+        SerializationContext ctx = {};
+        ctx.allocator = GetTLScratch();
+        ctx.source = SPAN_FROM(*config);
+        ctx.typeDesc = meTypeDescriptorFind<T>();
+        meSerializeResult result = SerializeBlocking(ctx);
+        if (result != meSerializeResult::SER_SUCCESS)
+        {
+            LOG_ERROR(Editor, "Failed to save config");
+            QueueBasicNotification(STRING_LIT("Failed to save config"), ImGuiToastType::Error);
+            return;
+        }
+        String projectPath = {};
+        StringView configDestPath = {};
+        if constexpr (std::is_same_v<T, meAppConfig>)
+        {
+            StringView projectConfigFile = GetEngineCtx()->userConfig.projectRootConfigFile;
+            if (projectConfigFile.len)
+            {
+                projectPath = meOSResolveRelativeToAbsPath(GetTLScratch(), projectConfigFile);
+            }
+            if (!projectPath)
+            {
+                QueueBasicNotification(STRING_LIT("Set a valid project config path in User Settings"), ImGuiToastType::Error);
+                return;
+            }
+            configDestPath = projectPath;
+        }
+        else if constexpr (std::is_same_v<T, meUserConfig>)
+        {
+            configDestPath = StringFormatTmp(STRING_FMT "/" STRING_FMT, STRING_VAARGS(meOSGetWorkingDir()), STRING_VAARGS(StringFromCString(ME_USERCONFIG_FILENAME)));
+        }
+        if (meOSWriteFileContentAtomic(configDestPath, ctx.dest.data, ctx.dest.size))
+        {
+            QueueBasicNotification(STRING_LIT("Successfully saved config"), ImGuiToastType::Success);
+        }
+        else
+        {
+            QueueBasicNotification(STRING_LIT("Failed to write config"), ImGuiToastType::Error);
+        }
+    });
+   	meAssetSystemGet().assetTasks->Submit(task);
+}
 
 void meEditorTick(EngineContext* engine)
 {
@@ -328,6 +394,23 @@ void meEditorTick(EngineContext* engine)
 	ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 5.0f);
 	if (ImGui::BeginMainMenuBar())
 	{
+    	if (ImGui::BeginMenu("Project"))
+    	{
+            if (ImGui::MenuItem("Project Settings"))
+            {
+                editor.showProjectSettings = true;
+            }
+            if (ImGui::MenuItem("User settings"))
+            {
+                editor.showUserSettings = true;
+            }
+            // TODO: swaps the project set in the meUserConfig, then quits and reboots the whole process
+            // if (ImGui::MenuItem("Change Current Project"))
+            // {
+
+            // }
+            ImGui::EndMenu();
+    	}
 		if (ImGui::BeginMenu("Asset"))
 		{
 			if (ImGui::BeginMenu("New"))
@@ -405,10 +488,6 @@ void meEditorTick(EngineContext* engine)
             }
             ImGui::EndMenu();
         }
-		if (ImGui::MenuItem("Project Settings"))
-		{
-			editor.showProjectSettings = true;
-		}
         if (ImGui::MenuItem("Change Scene"))
         {
             meExternalCommand cmd = {};
@@ -438,8 +517,13 @@ void meEditorTick(EngineContext* engine)
 
 	if (editor.showProjectSettings)
 	{
-		meTypeDescriptor* type = meTypeDescriptorFind<meAppConfig>();
-		DrawEditorWindow("Project Settings", editor.showProjectSettings, *type, &engine->appConfig);
+        meTypeDescriptor* type = meTypeDescriptorFind<meAppConfig>();
+  		DrawEditorWindow("Project Settings", editor.showProjectSettings, *type, &engine->appConfig, saveConfigFn<meAppConfig>);
+	}
+	if (editor.showUserSettings)
+	{
+    	meTypeDescriptor* type = meTypeDescriptorFind<meUserConfig>();
+  		DrawEditorWindow("User Settings", editor.showUserSettings, *type, &engine->userConfig, saveConfigFn<meUserConfig>);
 	}
 }
 

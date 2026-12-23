@@ -23,14 +23,16 @@ struct meEntityPool;
 struct EditorContext;
 struct meAssetIndex;
 
+inline const char* ME_USERCONFIG_FILENAME = "mindseye.config";
 struct MEREFLECT(type) meUserConfig
 {
 	meFsPath projectRootConfigFile = {};
 };
+
 struct MEREFLECT(type) meAppConfig
 {
 	String appName = {};
-	meFsPath resourcesDir = {};
+	meFsFolder resourcesDir = {};
 	String defaultSceneName = {};
     u32 pixelsPerUnit = 100;
 };
@@ -82,7 +84,6 @@ struct EngineContext
 
     Arena rootArena = {};
 
-	StringView appRootConfig = STRING_LIT(".");
     // allocators
     Arena gameArena = {};
     Arena engineArena = {}; // persistent, never cleared

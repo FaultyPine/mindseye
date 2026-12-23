@@ -10,11 +10,17 @@ struct EditorRenderContext;
 struct MEREFLECT(type, EditorRender=meFsPathEditorRender)
 meFsPath : public String
 {
-
+    using String::String;
 };
 
-typedef u32 FilePickerFlags;
-enum FilePickerFlags_
+struct MEREFLECT(type, EditorRender=meFsFolderEditorRender)
+meFsFolder : public String
+{
+    using String::String;
+};
+
+typedef u32 meFilePickerFlags;
+enum meFilePickerFlags_
 {
     meFilePickerFlags_FileMustExist,
     meFilePickerFlags_Folder,
@@ -23,7 +29,7 @@ enum FilePickerFlags_
 bool FilesystemPathPicker(
     const char* title,
     String& out,
-    FilePickerFlags flags = 0,
+    meFilePickerFlags flags = 0,
     meSpanTyped<const char*> filterPatterns = {},
     StringView defaultFileOrDir = {});
 
@@ -52,3 +58,7 @@ MEAPI bool meFsRecursiveDirectoryWalk(
 	const OSFileReference& directory,
 	DynArray<OSFileReference>& result,
 	meTaskManager* taskManager = nullptr);
+
+
+bool meFsPathEditorRender(EditorRenderContext& ctx);
+bool meFsFolderEditorRender(EditorRenderContext& ctx);

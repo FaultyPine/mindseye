@@ -153,7 +153,12 @@ void meAssetEditorOpen(AssetEditorContext& ctx, meAsset asset)
 	ctx.needsNavigateToContent = true;
 }
 
-static bool BeginEditorWindow(const char* title, bool& open, ImVec2 size, EditorSaveFn save, void* data)
+static bool BeginEditorWindow(
+    const char* title,
+    bool& open,
+    ImVec2 size,
+    EditorSaveFn save,
+    void* data)
 {
 	ImGui::SetNextWindowSize(size, ImGuiCond_FirstUseEver);
 	if (!ImGui::Begin(title, &open))
@@ -173,7 +178,12 @@ static bool BeginEditorWindow(const char* title, bool& open, ImVec2 size, Editor
 	return true;
 }
 
-bool DrawEditorWindow(const char* title, bool& open, const meTypeDescriptor& type, void* data, EditorSaveFn save)
+bool DrawEditorWindow(
+    const char* title,
+    bool& open,
+    const meTypeDescriptor& type,
+    void* data,
+    EditorSaveFn save)
 {
 	if (!BeginEditorWindow(title, open, ImVec2(600, 300), save, data))
 	{

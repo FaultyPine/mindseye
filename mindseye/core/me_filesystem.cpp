@@ -15,7 +15,7 @@
 bool FilesystemPathPicker(
     const char* title,
     String& out,
-    FilePickerFlags flags,
+    meFilePickerFlags flags,
     meSpanTyped<const char*> filterPatterns,
     StringView defaultFileOrDir)
 {

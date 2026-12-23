@@ -2,6 +2,7 @@
 #include "core/me_profile.h"
 #include "core/me_ptrs.h"
 
+#include "core/me_string.h"
 #include "me_core.h"
 #include "core/me_log.h"
 #include "core/me_memory.h"
@@ -178,18 +179,41 @@ void RunEngine(EngineContext* engine)
 static void InitializeEngineConfig(EngineContext* engine)
 {
 	// start doing a scan from cwd
-	StringView configFile = STRING_LIT("mindseye.bin");
-	StringView userProjectConfigPath = meFsScanOutForFile(configFile);
-	if (!userProjectConfigPath)
+	StringView configFile = StringFromCString(ME_USERCONFIG_FILENAME);
+	StringView userConfigPath = meFsScanOutForFile(configFile);
+	if (!userConfigPath)
 	{
-		// couldn't find mindseye.bin from cwd, try from exe location
+		// couldn't find config from cwd, try from exe location
 		StringView exeFolder = meOSGetExeFileFolder();
 		StringView userConfigExeFolder = StringFormatTmp("%.*s%.*s%.*s", STRING_VAARGS(exeFolder), STRING_VAARGS(meFsGetDirectorySeperator()), STRING_VAARGS(configFile));
-		userProjectConfigPath = meFsScanOutForFile(userConfigExeFolder);
+		userConfigPath = meFsScanOutForFile(userConfigExeFolder);
 	}
-	if (!userProjectConfigPath)
+	if (!userConfigPath)
 	{
-		LOG_ERROR(App, "Couldn't find mindseye.bin.");
+    	// TODO: deduplicate logic with stuff in me_editor that saves config
+	    meUserConfig defaultUserConfig = {};
+		SerializationContext ctx = {};
+        ctx.allocator = GetTLScratch();
+        ctx.source = SPAN_FROM(defaultUserConfig);
+        ctx.typeDesc = meTypeDescriptorFind<meUserConfig>();
+        meSerializeResult result = SerializeBlocking(ctx);
+        if (result != meSerializeResult::SER_SUCCESS)
+        {
+            LOG_ERROR(App, "Failed to save config");
+        }
+        else
+        {
+    		meFsFolder userConfigDestFolder = meOSGetWorkingDir(); // TODO: store the user config in AppData or something. Using working dir for now just for debugging ease
+    		meFsPath userConfigDestPath = StringFormatNew(GetTLScratch(), STRING_FMT "/" STRING_FMT, STRING_VAARGS(userConfigDestFolder), STRING_VAARGS(StringFromCString(ME_USERCONFIG_FILENAME)));
+            if (!meOSWriteFileContentAtomic(userConfigDestPath, ctx.dest.data, ctx.dest.size))
+            {
+                LOG_ERROR(App, "Failed to create new user config");
+            }
+            else
+            {
+                userConfigPath = userConfigDestPath;
+            }
+        }
 	}
 	else
 	{
@@ -199,28 +223,32 @@ static void InitializeEngineConfig(EngineContext* engine)
 		deserializeCtx.allocator = &engine->engineArena;
 		deserializeCtx.dest = SPAN_FROM(engine->userConfig);
 		deserializeCtx.outResult = &result;
-		DeserializeFromFileBlocking(userProjectConfigPath, deserializeCtx);
+		DeserializeFromFileBlocking(userConfigPath, deserializeCtx);
         if (result.result != meSerializeResult::ResultType::SER_SUCCESS)
         {
             LOG_WARN(App, "failed to deserialize user config!");
             return;
         }
         // "userApp" referring to a program that uses the mindseye engine
-		StringView userAppConfigFile = engine->userConfig.projectRootConfigFile;
-		String userAppConfigPathAbs = meOSResolveRelativeToAbsPath(GetTLScratch(), userAppConfigFile);
+		StringView projectConfigFile = engine->userConfig.projectRootConfigFile;
+		String appConfigPathAbs = meOSResolveRelativeToAbsPath(GetTLScratch(), projectConfigFile);
         result = {};
 		deserializeCtx = {};
 		deserializeCtx.typeDesc = &TD_MEAPPCONFIG;
 		deserializeCtx.allocator = &engine->engineArena;
 		deserializeCtx.dest = SPAN_FROM(engine->appConfig);
 		deserializeCtx.outResult = &result;
-		DeserializeFromFileBlocking(userAppConfigPathAbs, deserializeCtx);
+		DeserializeFromFileBlocking(appConfigPathAbs, deserializeCtx);
         if (result.result != meSerializeResult::ResultType::SER_SUCCESS)
         {
             LOG_WARN(App, "failed to deserialize app config!");
             return;
         }
 
+        if (engine->appConfig.appName)
+        {
+            LOG_INFO(App, "Loaded project: {}", LogSV(engine->appConfig.appName));
+        }
         StringView exeFolder = meOSGetExeFileFolder();
         String userAppDllPath = StringFormatTmp("%.*s/%.*s-1.dll",
             STRING_VAARGS(exeFolder), STRING_VAARGS(engine->appConfig.appName));

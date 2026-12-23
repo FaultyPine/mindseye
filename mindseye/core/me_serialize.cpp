@@ -99,7 +99,6 @@ static void DeserializePrologue(const SerializationContext& ctx)
 	ME_ASSERT(ctx.typeDesc);
 	ME_ASSERT(ctx.outResult);
 	ME_ASSERT(ctx.source.data);
-	ME_ASSERT(ctx.source.owner);
 	ME_ASSERT(ctx.dest.data);
 	ME_ASSERT(ctx.dest.size == ctx.typeDesc->size);
 	ME_ASSERT(!ctx.chunker);
