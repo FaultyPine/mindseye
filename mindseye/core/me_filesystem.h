@@ -13,12 +13,17 @@ meFsPath : public String
 
 };
 
-// populates `out` with result of OS path picker window
-enum FilePickerFileMustExist : bool;
+typedef u32 FilePickerFlags;
+enum FilePickerFlags_
+{
+    meFilePickerFlags_FileMustExist,
+    meFilePickerFlags_Folder,
+};
+
 bool FilesystemPathPicker(
     const char* title,
     String& out,
-    FilePickerFileMustExist fileMustExist,
+    FilePickerFlags flags = 0,
     meSpanTyped<const char*> filterPatterns = {},
     StringView defaultFileOrDir = {});
 

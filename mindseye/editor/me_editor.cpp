@@ -1,3 +1,4 @@
+#include "core/me_defines.h"
 #include "core/me_log.h"
 #include "core/me_app.h"
 #include "me_editor.h"
@@ -90,7 +91,7 @@ bool meFsPathEditorRender(EditorRenderContext& ctx)
 
     if (ImGui::SmallButton("+"))
     {
-        if (FilesystemPathPicker("Select a path", fieldData, FilePickerFileMustExist(true)))
+        if (FilesystemPathPicker("Select a path", fieldData, NTH_BIT(meFilePickerFlags_FileMustExist)))
         {
             return true;
         }
@@ -345,7 +346,7 @@ void meEditorTick(EngineContext* engine)
                 }
                 if (cmd.createAsset.type != MABadData)
                 {
-                    FilesystemPathPicker("New asset destionation", cmd.createAsset.path, FilePickerFileMustExist(false));
+                    FilesystemPathPicker("New asset destionation", cmd.createAsset.path);
                     meSendExternalCommand(cmd);
                 }
                 ImGui::EndMenu();
@@ -395,7 +396,7 @@ void meEditorTick(EngineContext* engine)
                 }
                 if (cmd.importAsset.type != MABadData)
                 {
-                    if (FilesystemPathPicker("Location of source asset to import", cmd.importAsset.inPath, FilePickerFileMustExist(true)))
+                    if (FilesystemPathPicker("Location of source asset to import", cmd.importAsset.inPath, NTH_BIT(meFilePickerFlags_FileMustExist)))
                     {
                         meSendExternalCommand(cmd);
                     }
@@ -413,7 +414,7 @@ void meEditorTick(EngineContext* engine)
             meExternalCommand cmd = {};
             cmd.type = meExternalCommandType_ChangeScene;
             const char* filePattern = "*.scn*";
-            FilesystemPathPicker("Location of scene file", cmd.changeScene.path, FilePickerFileMustExist(true), SPAN_FROM_TYPED_SINGLE(filePattern));
+            FilesystemPathPicker("Location of scene file", cmd.changeScene.path, NTH_BIT(meFilePickerFlags_FileMustExist), SPAN_FROM_TYPED_SINGLE(filePattern));
             meSendExternalCommand(cmd);
         }
 

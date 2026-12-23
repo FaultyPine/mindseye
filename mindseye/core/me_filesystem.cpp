@@ -15,13 +15,17 @@
 bool FilesystemPathPicker(
     const char* title,
     String& out,
-    FilePickerFileMustExist fileMustExist,
+    FilePickerFlags flags,
     meSpanTyped<const char*> filterPatterns,
     StringView defaultFileOrDir)
 {
     char* outFilename = nullptr;
     const char* defaultFileOrDirCstr = defaultFileOrDir ? defaultFileOrDir.cstr() : nullptr;
-    if (fileMustExist)
+    if (TEST_BIT(flags, meFilePickerFlags_Folder))
+    {
+        outFilename = tinyfd_selectFolderDialog(title, defaultFileOrDirCstr);
+    }
+    else if (TEST_BIT(flags, meFilePickerFlags_FileMustExist))
     {
         int allowMultipleFiles = 0;
         outFilename = tinyfd_openFileDialog(title, defaultFileOrDirCstr, filterPatterns.size, (char const * const *)filterPatterns.data, nullptr, allowMultipleFiles);
