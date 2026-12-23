@@ -8,10 +8,13 @@
 struct meAllocator;
 struct StringView;
 struct StringBuilder;
+struct EditorRenderContext;
+
+bool meStringEditorRender(EditorRenderContext& ctx);
 
 MEAPI meAllocator* GetStringAllocator();
 
-struct MEREFLECT(type, Serializer=stringSerializer, Deserializer=stringDeserializer, Equals=sizedBufferEquals, Destroy=stringDestroy, DeepCopy=stringDeepCopy)
+struct MEREFLECT(type, Serializer=stringSerializer, Deserializer=stringDeserializer, Equals=sizedBufferEquals, Destroy=stringDestroy, DeepCopy=stringDeepCopy, EditorRender=meStringEditorRender)
 String
 {
     char* data = nullptr;

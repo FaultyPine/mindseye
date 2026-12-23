@@ -60,6 +60,21 @@ static meAsset AssetEditorGetLoadedAsset(MAID id)
 	return tmplAsset ? *tmplAsset : meAsset(id);
 }
 
+bool DrawTypeTable(const meTypeDescriptor& type, void* data, float width = 0.0f, AssetEditorContext* ctx = nullptr)
+{
+	ImGuiTableFlags flags = ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingStretchProp;
+	if (!ImGui::BeginTable("##fields", 2, flags, ImVec2(width, 0.0f)))
+	{
+		return false;
+	}
+
+	ImGui::TableSetupColumn("Field", ImGuiTableColumnFlags_WidthFixed, ASSET_NODE_LABEL_WIDTH);
+	ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch);
+	bool changed = DrawStructFields(type, (u8*)data, ctx);
+	ImGui::EndTable();
+	return changed;
+}
+
 static bool DrawAssetNode(meAsset asset, AssetEditorContext& ctx)
 {
     meAssetType assetType = asset.id.GetType();
@@ -100,16 +115,7 @@ static bool DrawAssetNode(meAsset asset, AssetEditorContext& ctx)
     {
         ImGui::Separator();
 
-        if (ImGui::BeginTable("##fields", 2,
-            ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingStretchProp,
-            ImVec2(ASSET_NODE_INSPECTOR_WIDTH, 0.0f)))
-        {
-            ImGui::TableSetupColumn("Field", ImGuiTableColumnFlags_WidthFixed, ASSET_NODE_LABEL_WIDTH);
-            ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch);
-            changed = DrawStructFields(typeDesc, dataPtr, &ctx);
-            ImGui::EndTable();
-        }
-
+        changed = DrawTypeTable(typeDesc, dataPtr, ASSET_NODE_INSPECTOR_WIDTH, &ctx);
     }
 
     ImGui::PopID();
@@ -147,48 +153,83 @@ void meAssetEditorOpen(AssetEditorContext& ctx, meAsset asset)
 	ctx.needsNavigateToContent = true;
 }
 
-bool meAssetEditorTick(AssetEditorContext& ctx)
+static bool BeginEditorWindow(const char* title, bool& open, ImVec2 size, EditorSaveFn save, void* data)
 {
-	if (!ctx.isOpen) return false;
-
-	ImGui::SetNextWindowSize(ImVec2(800, 600), ImGuiCond_FirstUseEver);
-	if (!ImGui::Begin(ICON_FA_DIAGRAM_PROJECT " Asset Editor###Asset Editor", &ctx.isOpen))
+	ImGui::SetNextWindowSize(size, ImGuiCond_FirstUseEver);
+	if (!ImGui::Begin(title, &open))
 	{
 		ImGui::End();
 		return false;
 	}
 
-    meAsset& asset = ctx.rootAsset;
-	if (!asset.isValid())
+	if (save)
 	{
-		ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-		ImGui::TextWrapped("No entity selected.");
-		ImGui::PopStyleColor();
-		ImGui::End();
-		return false;
-	}
-
-    meMap<meAsset, bool>& dirtyAssets = ctx.dirtyAssets;
-	bool hasDirtyAssets = false;
-	for (auto& [dirtyAsset, dirty] : dirtyAssets)
-		if (dirty) { hasDirtyAssets = true; break; }
-
-	if (hasDirtyAssets)
-	{
-		if (ImGui::Button("Save All"))
+		if (ImGui::Button("Save"))
 		{
-            // TOOD: parallel
-			for (auto& [dirtyAsset, dirty] : dirtyAssets)
-			{
-				if (!dirty) continue;
-				meExternalCommand cmd = {};
-				cmd.type = meExternalCommandType_SaveAsset;
-				cmd.saveAsset.asset = dirtyAsset;
-				meSendExternalCommand(cmd);
-				dirty = false;
-			}
+			save(data);
 		}
 		ImGui::Separator();
+	}
+	return true;
+}
+
+bool DrawEditorWindow(const char* title, bool& open, const meTypeDescriptor& type, void* data, EditorSaveFn save)
+{
+	if (!BeginEditorWindow(title, open, ImVec2(600, 300), save, data))
+	{
+		return false;
+	}
+	bool changed = DrawTypeTable(type, data);
+	ImGui::End();
+	return changed;
+}
+
+static void SaveDirtyAssets(void* data)
+{
+	AssetEditorContext& ctx = *(AssetEditorContext*)data;
+	for (auto& [asset, dirty] : ctx.dirtyAssets)
+	{
+		if (!dirty)
+		{
+			continue;
+		}
+		meExternalCommand cmd = {};
+		cmd.type = meExternalCommandType_SaveAsset;
+		cmd.saveAsset.asset = asset;
+		meSendExternalCommand(cmd);
+		dirty = false;
+	}
+}
+
+bool meAssetEditorTick(AssetEditorContext& ctx)
+{
+	if (!ctx.isOpen)
+	{
+		return false;
+	}
+
+	EditorSaveFn save = nullptr;
+	for (auto& [asset, dirty] : ctx.dirtyAssets)
+	{
+		if (dirty)
+		{
+			save = SaveDirtyAssets;
+			break;
+		}
+	}
+
+	if (!BeginEditorWindow(ICON_FA_DIAGRAM_PROJECT " Asset Editor###Asset Editor",
+		ctx.isOpen, ImVec2(800, 600), save, &ctx))
+	{
+		return false;
+	}
+
+	meAsset& asset = ctx.rootAsset;
+	if (!asset.isValid())
+	{
+		ImGui::TextDisabled("No entity selected.");
+		ImGui::End();
+		return false;
 	}
 
 	ed::SetCurrentEditor(ctx.nodeEditorCtx);

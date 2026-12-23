@@ -4,8 +4,9 @@
 #include "core/me_arena.h"
 #include "core/me_event.h"
 
-#include "platform/me_os.h" 
+#include "platform/me_os.h"
 #include "platform/me_input.h"
+#include "core/me_filesystem.h"
 
 struct RendererFrontend;
 struct EngineContext;
@@ -24,12 +25,12 @@ struct meAssetIndex;
 
 struct MEREFLECT(type) meUserConfig
 {
-	String projectRootConfigFile = {};
+	meFsPath projectRootConfigFile = {};
 };
 struct MEREFLECT(type) meAppConfig
 {
 	String appName = {};
-	String resourcesDir = {};
+	meFsPath resourcesDir = {};
 	String defaultSceneName = {};
     u32 pixelsPerUnit = 100;
 };
@@ -87,33 +88,33 @@ struct EngineContext
     Arena engineArena = {}; // persistent, never cleared
     Arena engineFrameAllocator = {}; // cleared at the end of each frame
     Arena engineSceneAllocator = {}; // persistent for a scene
-    
+
     RendererFrontend* renderer = nullptr;
 	EditorContext* editor = nullptr;
 	meAssetIndex* assetIndex = nullptr;
     meAssetSystem* assetSystem = nullptr;
     CommandLineArgs* cmdLine = nullptr;
-	
+
 	meScenePool* scenePool = nullptr;
     meEntityPool* entityPool = nullptr;
 	meMaterialPool* materialSystem = nullptr;
 	meTexturePool* textureSystem = nullptr;
 	meMeshPool* meshSystem = nullptr;
 	meShaderPool* shaderSystem = nullptr;
-	
+
 	meSceneManager* sceneSystem = nullptr;
-	
+
 
     // engine state
     f32 deltaTime = 0.0f;
     f32 lastFrameTime = 0.0f;
     u32 frameCount = 0;
     u64 randomSeed = 0;
-    
+
 	meUserConfig userConfig = {};
 	meAppConfig appConfig = {};
     String appName = {};
-    
+
     // NOTE: points to static data. This is so we don't include the OSState in record/replay stuff
     OSStateView* osData = nullptr;
 

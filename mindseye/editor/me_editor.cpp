@@ -52,6 +52,24 @@ void meEditorOnAssetFinishedWriting(meEventPayload payload)
 	QueueAssetNotification(*(MAID*)payload.payload, "writing");
 }
 
+bool meStringEditorRender(EditorRenderContext& ctx)
+{
+	String& value = *(String*)ctx.data;
+	Allocation storage = MEALLOC(GetTLScratch(), value.len + ME_PATH_MAX);
+	char* buffer = (char*)storage.data;
+	if (value.len)
+	{
+		ME_MEMCPY(buffer, value.data, value.len);
+	}
+	buffer[value.len] = '\0';
+	if (!ImGui::InputTextWithHint("##v", "Enter text here...", buffer, storage.size))
+	{
+		return false;
+	}
+	value = String(StringFromCString(buffer), value.allocator);
+	return true;
+}
+
 // editor render override for meFsPath
 bool meFsPathEditorRender(EditorRenderContext& ctx)
 {
@@ -386,6 +404,10 @@ void meEditorTick(EngineContext* engine)
             }
             ImGui::EndMenu();
         }
+		if (ImGui::MenuItem("Project Settings"))
+		{
+			editor.showProjectSettings = true;
+		}
         if (ImGui::MenuItem("Change Scene"))
         {
             meExternalCommand cmd = {};
@@ -413,6 +435,11 @@ void meEditorTick(EngineContext* engine)
 	}
 	ImGui::PopStyleVar();
 
+	if (editor.showProjectSettings)
+	{
+		meTypeDescriptor* type = meTypeDescriptorFind<meAppConfig>();
+		DrawEditorWindow("Project Settings", editor.showProjectSettings, *type, &engine->appConfig);
+	}
 }
 
 void meEditorOnEntitySelect(EntityRef entityRef, bool isSelected)
