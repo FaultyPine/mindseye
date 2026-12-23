@@ -21,6 +21,7 @@
 #include "bgfx/bx/include/bx/bx.h"
 
 #include "external/bgfx/bgfx/examples/common/imgui/imgui.h"
+#include "external/imgui/backends/imgui_impl_win32.h"
 #include "external/bgfx/bgfx/examples/common/debugdraw/debugdraw.h"
 
 // ---- shaders
@@ -212,10 +213,8 @@ void BgfxRendererBackend::Initialize(EngineContext* engine)
     bgfx::setViewRect(0, 0, 0, init.resolution.width, init.resolution.height);
 	ddInit(); // TODO: uses malloc/free for debugdraw, override with my own stuff
     imguiCreate();
-	GetEngineCtx()->osData->onTextInputCB = [](u16 codeUnit)
-	{
-		ImGui::GetIO().AddInputCharacterUTF16(codeUnit);
-	};
+	ImGui_ImplWin32_Init(engine->osData->hwnd);
+	ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
 	bgfx::touch(0);
 	bgfx::frame();
 }
@@ -309,12 +308,14 @@ void BgfxRendererBackend::Teardown(EngineContext* engine)
 		bgfx::destroy(screenQuadSampler);
 
 	ddShutdown();
+	ImGui_ImplWin32_Shutdown();
     imguiDestroy();
     bgfx::shutdown();
 }
 
 void BgfxRendererBackend::BeginImguiContext()
 {
+	ImGui_ImplWin32_NewFrame();
 	OSStateView& osData = *GetEngineCtx()->osData;
 	u32 windowWidth = osData.windowWidth;
 	u32 windowHeight = osData.windowHeight;

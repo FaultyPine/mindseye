@@ -354,6 +354,7 @@ int main(int argc, char** argv)
             "mindseye/external/bgfx/bgfx/3rdparty/dear-imgui/imgui_draw.cpp "
             "mindseye/external/bgfx/bgfx/3rdparty/dear-imgui/imgui_widgets.cpp "
             "mindseye/external/bgfx/bgfx/3rdparty/dear-imgui/imgui_tables.cpp "
+            "mindseye/external/imgui/backends/imgui_impl_win32.cpp "
             "mindseye/external/imgui-node-editor/imgui_canvas.cpp "
             "mindseye/external/imgui-node-editor/crude_json.cpp "
             "mindseye/external/imgui-node-editor/imgui_node_editor.cpp "

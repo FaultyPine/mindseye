@@ -285,7 +285,8 @@ void OnResize(HWND hwnd, UINT flag, int width, int height)
 	LOG_INFO(WindowsPlatform, "OnWindowResize OS {}x{}", width, height);
 }
 
-//WndProc function
+extern LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
+
 LRESULT CALLBACK WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
     EngineContext* ctx = GetEngineCtx();
@@ -294,6 +295,14 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
 		return DefWindowProc(hWnd, msg, wParam, lParam);
 	}
 	OSStateView* osState = ctx->osData;
+
+	// bgfx already submits mouse input to ImGui.
+	bool keyboardMessage = msg >= WM_KEYFIRST && msg <= WM_KEYLAST;
+	bool focusMessage = msg == WM_SETFOCUS || msg == WM_KILLFOCUS;
+	if (keyboardMessage || focusMessage || msg == WM_INPUTLANGCHANGE)
+	{
+		ImGui_ImplWin32_WndProcHandler(hWnd, msg, wParam, lParam);
+	}
 
     switch(msg)
     {
@@ -325,14 +334,6 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
 				meOSSetCursorState(FREE, *osState);
 			}
 		} break;
-		case WM_CHAR:
-		{
-			if (osState->onTextInputCB)
-			{
-				osState->onTextInputCB((u16)wParam);
-			}
-			return 0;
-		}
 		case WM_KEYDOWN:
 		{
 			int virtualKeyCode = (int)wParam;
