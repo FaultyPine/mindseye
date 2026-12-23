@@ -537,7 +537,7 @@ s32 meOSMain(s32 argc, char** argv)
 // you will crash if you r/w out of an address that has only been reserved
 void* meOSReserveVirtualMemory(u64 size)
 {
-    void* result = VirtualAlloc(nullptr, size, MEM_RESERVE, PAGE_READWRITE);
+    void* result = VirtualAlloc(nullptr, size, MEM_RESERVE | MEM_WRITE_WATCH, PAGE_READWRITE);
 	if (result == nullptr) MEUNLIKELY
 	{
 		DWORD err = GetLastError();
@@ -758,16 +758,6 @@ void meOSUnmapFile(meMemoryMappedFile& mapping)
     if (mapping.mappingHandle)  CloseHandle((HANDLE)mapping.mappingHandle);
     if (mapping.HasOpenFile())  meOSCloseFile(mapping);
     mapping = {};
-}
-
-void meOSCommitMemory(void* ptr, u64 size)
-{
-    VirtualAlloc(ptr, size, MEM_COMMIT, PAGE_READWRITE);
-}
-
-void* meOSAllocWriteTracked(u64 size)
-{
-    return VirtualAlloc(nullptr, size, MEM_RESERVE | MEM_COMMIT | MEM_WRITE_WATCH, PAGE_READWRITE);
 }
 
 void meOSGetWrittenAddresses(void* base, u64 size, void** pagesOut, u64* countInOut, u64* pageSize)

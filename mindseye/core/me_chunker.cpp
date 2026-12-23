@@ -1,4 +1,5 @@
 #include "core/me_chunker.h"
+#include "core/me_memory.h"
 STATIC_ASSERT(sizeof(bool) == 1, "meChunker: unexpected bool size");
 
 bool meChunker::IsReadMode() const
@@ -113,7 +114,7 @@ bool meChunkerTests()
     u64 needed = measure.BytesProcessed();
     ME_ASSERT(needed > 0);
 
-    meOwningSpan blob = MEALLOC(GetSystemAllocator(), needed);
+    meOwningSpan blob = MEALLOC(GetDefaultAllocator(), needed);
     meChunker write(meChunker::Pass::Write, blob);
     _DoSmokeState(original, write);
     ME_ASSERT(write.IsWriteMode());
@@ -129,6 +130,6 @@ bool meChunkerTests()
     _DoSmokeState(original, verify);
     ME_ASSERT(verify.IsVerifyMode());
 
-    MEFREE(GetSystemAllocator(), blob.data);
+    MEFREE(GetDefaultAllocator(), blob.data);
     return true;
 }

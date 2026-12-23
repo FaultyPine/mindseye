@@ -116,9 +116,7 @@ MEAPI u64 meOSAtomicDecrement(meAtomicU64& atomic);
 MEAPI void* meOSReserveVirtualMemory(u64 size);
 MEAPI void* meOSCommitVirtualMemory(void* ptr, u64 size);
 MEAPI void  meOSFreeVirtualMemory(void* data);
-MEAPI void  meOSCommitMemory(void* ptr, u64 size);
-// Reserve + commit with MEM_WRITE_WATCH. Free with meOSFreeVirtualMemory.
-MEAPI void* meOSAllocWriteTracked(u64 size);
+
 // Returns addresses of pages written since the last reset. pageSize is filled with the system page size.
 MEAPI void  meOSGetWrittenAddresses(void* base, u64 size, void** pagesOut, u64* countInOut, u64* pageSize);
 MEAPI void  meOSResetWrittenAddresses(void* base, u64 size);

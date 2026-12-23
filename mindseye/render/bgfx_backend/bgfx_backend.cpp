@@ -192,9 +192,8 @@ struct BgfxCallback : public bgfx::CallbackI
 void BgfxRendererBackend::Initialize(EngineContext* engine)
 {
     ME_PROFILE_FUNCTION();
-	// TODO: swap out the rendererPersistentAllocator for a tcmalloc esc heap.
-    rendererPersistentAllocator = MENEW(&engine->engineArena, Arena, MEGABYTES_BYTES(50), "Renderer Persistent", &engine->engineArena);
-    rendererFrameArena = ArenaInit(MEGABYTES_BYTES(10), "Renderer Frame", rendererPersistentAllocator);
+    rendererPersistentAllocator = MENEW(&engine->engineArena, Arena, MEGABYTES_BYTES(1), "Renderer Persistent");
+    rendererFrameArena = ArenaInit(MEGABYTES_BYTES(1), "Renderer Frame");
     // If multiple systems are trying to subscribe here, it's time to make this an actual event, rather than one fn ptr
     ME_ASSERT(!engine->osData->onResizeCB);
     engine->osData->onResizeCB = OnWindowResize;
@@ -311,6 +310,8 @@ void BgfxRendererBackend::Teardown(EngineContext* engine)
 	ImGui_ImplWin32_Shutdown();
     imguiDestroy();
     bgfx::shutdown();
+    ArenaFreeAll(&rendererFrameArena);
+    rendererPersistentAllocator->meClear(true);
 }
 
 void BgfxRendererBackend::BeginImguiContext()

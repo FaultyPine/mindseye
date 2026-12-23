@@ -160,7 +160,12 @@ int main(int argc, char** argv)
     // ================ Mindseye reflector ======================
     size_t runtimeGraph = graph.text.count;
     const char* mimallocSource = fullPath("mindseye/external/mimalloc/src/static.c");
-    Strings mimallocFlags = words("-std=c11 -g -DMI_STATIC_LIB");
+    // mimalloc's pagemap means metadata about allocations is stored in a dedicated pagemap
+    // accessed via something like address >> PAGE_SHIFT and then a hashmap lookup.
+    // so with this setting, looking up allocation metadata is slower, but the benefit is we dont have
+    // as strict limitations on the size of individual allocations like we would with the defaults.
+    // this is a worthwhile tradeoff i think, at least for the current architecture.
+    Strings mimallocFlags = words("-std=c11 -g -DMI_STATIC_LIB -DMI_FREE_USE_PAGEMAP=1");
     append(mimallocFlags, words(release ? "-O2 -DNDEBUG" : "-O0"));
     mimallocFlags.add(nob_temp_sprintf("-I%s", fullPath("mindseye/external/mimalloc/include")));
     const char* manifest = fullPath("build/reflection.outputs");

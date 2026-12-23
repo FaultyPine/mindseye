@@ -84,8 +84,6 @@ struct EngineContext
     meLoadedUserApp userApp = {};
     HotReloadData hotReload = {};
 
-    Arena rootArena = {};
-
     // allocators
     Arena gameArena = {};
     Arena engineArena = {}; // persistent, never cleared

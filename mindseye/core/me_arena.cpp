@@ -8,40 +8,45 @@
 
 ME_DEFINE_LOG_CATEGORY(Arena);
 
-void ArenaTLScratch::meClear(bool deleteMemory)
+ArenaTLScratch::~ArenaTLScratch()
 {
-	Arena::meClear(deleteMemory);
+    if (backingAllocator)
+    {
+        ArenaFreeAll(this);
+    }
 }
 
 Allocation Arena::meAlloc(u64 size)
 {
-	return {ArenaAlloc(this, size), size};
+	void* data = ArenaAlloc(this, size);
+    return {data, data ? size : 0};
 }
 
 void Arena::meFree(void* allocation)
 {
-	// TODO: check the allocation if it's the most recent one, if so, we can pop it
-	#if defined(ME_ASSERTIONS_ENABLED)
-	for (Arena* arena = this; arena; arena = arena->next)
-	{
-    	bool isValidAllocForThisArena = arena->backing_mem <= allocation && allocation <= (arena->backing_mem + arena->backing_mem_size);
-    	if (isValidAllocForThisArena)
+#if defined(ME_ASSERTIONS_ENABLED)
+    ArenaChunk* chunk = &first;
+    while (chunk)
+    {
+        char* start = chunk->memory.data;
+        if (allocation >= start && allocation < start + chunk->offset)
         {
             return;
         }
-	}
-	ME_ASSERT(false && "Allocation being freed does not belong to this arena");
-	#endif
+        chunk = chunk == &first ? overflow : chunk->previous;
+    }
+    ME_ASSERT(false && "Allocation being freed does not belong to this arena");
+#endif
 }
 
 void Arena::meClear(bool deleteMemory)
 {
-	if (deleteMemory && backingAllocator && backing_mem)
-	{
-		MEFREE(backingAllocator, backing_mem);
-		backing_mem_size = 0;
-	}
-	ArenaClear(this);
+	if (deleteMemory)
+    {
+        ArenaFreeAll(this);
+        return;
+    }
+    ArenaClear(this);
 }
 
 Arena::Arena(u64 size, const char* name, meAllocator* backingAllocator)
@@ -66,117 +71,91 @@ void ArenaInit(
 	meAllocator* backingAllocator)
 {
 	meAllocator* allocator = backingAllocator != nullptr ? backingAllocator : GetDefaultAllocator();
+    a = Arena();
     a.backingAllocator = allocator;
-    a.backing_mem = (unsigned char*)MEALLOC(allocator, arenaSize).data;
-    a.backing_mem_size = arenaSize;
-	#if ME_MEM_DEBUG
-    ME_MEMCLEAR(a.backing_mem, a.backing_mem_size);
-	#endif
-    a.offset = 0;
-    a.prev_offset = 0;
-	a.name = StringFromCString(name);
+    a.first.memory = allocator->meAlloc(arenaSize);
+    a.name = name ? StringFromCString(name) : STRING_LIT("Arena");
 }
 
 void ArenaInitFromMemory(Arena& a, void* mem, size_t size, const char* name)
 {
-    a.backingAllocator = nullptr; // caller owns this memory
-    a.backing_mem      = (unsigned char*)mem;
-    a.backing_mem_size = size;
-    a.offset           = 0;
-    a.prev_offset      = 0;
-    a.name             = name ? StringFromCString(name) : STRING_LIT("Arena");
+    a = Arena();
+    a.first.memory = {mem, size};
+    a.name = name ? StringFromCString(name) : STRING_LIT("Arena");
 }
 
 const char* ArenaGetName(Arena* arena)
 {
-    const char* possible_string = (const char*)arena->backing_mem;
-    if (possible_string)
-    {
-        for (int i = 0; i < ARENA_MAX_NAME_LEN; i++) {
-            if (possible_string[i] == '\0') {
-                return possible_string;
-            }
-        }
-    }
-    return "UNNAMED_ARENA";
+    return arena->name.data;
 }
 
-void* ArenaAlloc(Arena* arena, size_t alloc_size)
+void* ArenaAlloc(Arena* arena, size_t size)
 {
-    // TODO: Make threadsafe
     if (!arena)
     {
         return nullptr;
     }
-    size_t& offset = arena->offset;
-    bool is_out_of_mem = alloc_size > ArenaGetFreeSpace(arena);
-    if (is_out_of_mem)
+
+    ArenaChunk* chunk = arena->overflow ? arena->overflow : &arena->first;
+    size_t alignment = alignof(ArenaChunk);
+    // round up to nearest multiple of alignment
+    size_t offset = (chunk->offset + alignment - 1) & ~(alignment - 1);
+    // will this allocation overflow us?
+    if (offset > chunk->memory.size || size > chunk->memory.size - offset)
     {
-        if (arena->backingAllocator)
+        if (!arena->backingAllocator)
         {
-            // arenas are chained by default. Running out of mem in one will allocate from the "next" one and it will grow each time by the same capacity
-            // ideally, you'd clean up your arena at some point which will free the linked overflow arenas
-            if (!arena->next)
-            {
-                //LOG_DEBUG(Arena, "Out of memory in arena {}, growing it automatically\n", ArenaGetName(arena));
-                Arena* newArena = MENEW(GetDefaultAllocator(), Arena);
-                size_t capacity = MEMAX(arena->backing_mem_size, alloc_size);
-                // NOTE: overflow arenas are meant to be temporary, and are cleaned up when we call ArenaClear
-                // this means it's possible to leak memory when we free an overflow arena in this sort of situaiton
-                // parent Arena(100), then allocate 10 into a child arena. parent offset = 10. overflow the child. then arenaclear the child.
-                // now child calls meFree on the parent arena, which is a no-op, meaning the parent Arena's offset is never bumped back, so it "leaks" that memory.
-                // this is expected though - it's the behavior of this Arena implementation. One way to help this is to pop the most recent allocation if the pointer passed
-                // to meFree is the most recent one, but we could still leak if there was an allocation in between. Generally, i dont feel like this is something we should solve.
-                // arena is mostly for temp scratch stuff or per-frame scratch, where this is a non issue since its cleared frequently.
-                ArenaInit(*newArena, capacity, "Overflow Arena", arena->backingAllocator);
-                arena->next = newArena;
-            }
-            return ArenaAlloc(arena->next, alloc_size);
+            return nullptr;
         }
-        LOG_FATAL(Arena, "Out of memory in arena {}\n", ArenaGetName(arena));
-        ME_ASSERT(false);
-        return nullptr;
+
+        // Store the header and payload together
+        // grow by whichever is biggest: first arena chunk size, or requested allocation size
+        // (maybe we should *2 the arena chunk size for each overflow?)
+        size_t capacity = MEMAX(arena->first.memory.size, size);
+        if (capacity > SIZE_MAX - sizeof(ArenaChunk))
+        {
+            return nullptr;
+        }
+        Allocation block = arena->backingAllocator->meAlloc(sizeof(ArenaChunk) + capacity);
+        if (!block.data)
+        {
+            return nullptr;
+        }
+
+        ArenaChunk* next = new (block.data) ArenaChunk();
+        next->memory = {next + 1, capacity};
+        next->previous = arena->overflow;
+        arena->overflow = next;
+        chunk = next;
+        offset = 0;
     }
-    // TODO: enforce alignment
-    void* new_alloc = arena->backing_mem + offset;
-    arena->prev_offset = offset;
-    offset += alloc_size;
-	#if ME_MEM_DEBUG
-	ME_MEMCLEAR(new_alloc, alloc_size);
-	#endif
-    return new_alloc;
+
+    chunk->offset = offset + size;
+    return chunk->memory.data + offset;
 }
 
 void ArenaClear(Arena* arena)
 {
-    if (arena->next)
+    ArenaChunk* chunk = arena->overflow;
+    while (chunk)
     {
-        // linked overflow arenas get fulled deallocated
-        ArenaFreeAll(arena->next);
-        MEFREE(GetDefaultAllocator(), arena->next);
+        ArenaChunk* previous = chunk->previous;
+        arena->backingAllocator->meFree(chunk);
+        chunk = previous;
     }
-    arena->offset = 0;
-    arena->prev_offset = 0;
-	#if ME_MEM_DEBUG
-    ME_MEMCLEAR(arena->backing_mem, arena->backing_mem_size);
-	#endif
+    arena->overflow = nullptr;
+    arena->first.offset = 0;
 }
-
 
 void ArenaFreeAll(Arena* arena)
 {
     ArenaClear(arena);
-    arena->backing_mem_size = 0;
     if (arena->backingAllocator)
     {
-        MEFREE(arena->backingAllocator, arena->backing_mem);
+        arena->backingAllocator->meFree(arena->first.memory.data);
     }
-	#if ME_MEM_DEBUG
-    ME_MEMCLEAR(arena->backing_mem, arena->backing_mem_size);
-	#endif
+    *arena = Arena();
 }
-
-
 
 void TestArenaOverflow()
 {
@@ -236,7 +215,7 @@ void TestArenaOverflow()
 
     ArenaClear(&arena);
     ME_ASSERT(allocator.live == 1);
-    ME_ASSERT(arena.offset == 0);
+    ME_ASSERT(arena.first.offset == 0);
     void* reused = ArenaAlloc(&arena, 64);
     ME_ASSERT(reused == first);
 }

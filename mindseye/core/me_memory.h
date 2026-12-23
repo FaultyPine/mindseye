@@ -26,30 +26,23 @@ typedef meSpan Allocation;
 struct meAllocator
 {
 	virtual Allocation meAlloc(u64 size) { UNIMPLEMENTED(); return {}; }
-    virtual Allocation meReserve(u64 size) { return meAlloc(size); }
     virtual void meFree(void* allocation) { UNIMPLEMENTED(); }
-	virtual Allocation meRealloc(const Allocation& allocation, u64 newSize) 
+	virtual Allocation meRealloc(const Allocation& allocation, u64 newSize)
 	{
 		// default impl just copies...
-		Allocation result = meAlloc(newSize);
-		ME_MEMCPY(result.data, allocation.data, allocation.size);
-		return result;
+        Allocation result = meAlloc(newSize);
+        if (result.data && allocation.data)
+        {
+            u64 bytes = MEMIN(allocation.size, newSize);
+            ME_MEMCPY(result.data, allocation.data, bytes);
+        }
+        return result;
 	}
     virtual void meClear(bool deleteMemory = false) { UNIMPLEMENTED(); }
 
 	meAllocator() : name(STRING_LIT("Unnamed allocator")) {}
 	meAllocator(StringView allocatorName) : name(allocatorName) {}
 	StringView name;
-};
-
-struct meSystemAllocator : public meAllocator
-{
-    MEAPI Allocation meAlloc(u64 size) override;
-    MEAPI Allocation meReserve(u64 size) override;
-    MEAPI void meFree(void* allocation) override;
-    MEAPI void meClear(bool deleteMemory = false) override;
-
-	meSystemAllocator() : meAllocator(STRING_LIT("System Allocator")) {}
 };
 
 struct ScopedAllocation : public Allocation
@@ -59,7 +52,6 @@ struct ScopedAllocation : public Allocation
     ~ScopedAllocation();
 };
 
-MEAPI meAllocator* GetSystemAllocator();
 MEAPI meAllocator* GetDefaultAllocator();
 MEAPI meAllocator* GetTLScratch();
 
@@ -71,12 +63,8 @@ MEAPI meOwningSpan ReallocateBuffer(
 MEAPI bool BufferCopy(meSpan dst, meSpan src);
 
 
-#define MESYSMALLOC(size) GetSystemAllocator()->meAlloc(size)
-#define MESYSFREE(ptr) GetSystemAllocator()->meFree(ptr)
-
 #define MEALLOC(allocator, size) ((allocator)->meAlloc(size))
 #define MEREALLOC(allocator, buf, size) ((allocator)->meRealloc(buf, size))
-#define MERESERVE(allocator, size) ((allocator)->meReserve(size))
 #define MEFREE(allocator, ptr) \
 	do { \
 		if ((void*)ptr != nullptr) { \

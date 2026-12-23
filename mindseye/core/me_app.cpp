@@ -287,7 +287,10 @@ void DeinitializeEngineSystems(EngineContext* engine)
     engine->renderer->Teardown(engine);
     DeinitializeEntitySystem(engine);
     meShutdownMainThreadCommandQueue();
-    meOSFreeVirtualMemory(engine->rootArena.backing_mem);
+    ArenaFreeAll(&engine->gameArena);
+    ArenaFreeAll(&engine->engineSceneAllocator);
+    ArenaFreeAll(&engine->engineFrameAllocator);
+    ArenaFreeAll(&engine->engineArena);
 }
 
 void InitializeEngine(s32 argc, char** argv)

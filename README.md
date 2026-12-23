@@ -37,58 +37,44 @@ asset system:
   - isset fields populated in binary serialization
       - then template asset inheritance works in binary ser mode too
 - console command system - use CompileRun to codegen function<->console command bindings (also use for cmdline args handlers?)
+- log spam filter. Silence duplicate logs past ~3 consecutive dupes, and every 3 seconds print the number of consecutive duplicate logs we've silenced and reset the count.
 - ECS
     - Assets could be entities too! It sounds like that was the case in the original Theif engine
 - scene graph
 - renderer
 - reflector should use std lib, so changes to my stuff dont require a rebuild
-- engine-wide savestates
+- engine-wide savestates (in non shipping builds)
 	- user can only "request" a save, that gets serviced at a fixed point after the frame (can't save in middle of frame)
-	- stuff that needs to be saved/delt with:
-		- mem (arenas and such)
-		- engine ctx/systems 
-		- resource pools
-
-		- all of those ^ have their data in the main engine arenas
-
-		- renderer
-			- will be stateless. Each frames input structure is traversed, and resources are loaded lazily if they aren't already loaded.
-				it is up to each resource system to implement an lru cache and define purge behavior
+	- we disable aslr in non-shipping builds, so just write the entire big mem reservation we make on engine boot to disk
+  	- then the only considerations are 
+      - handling OS handles (files, threads, sockets, whatever)
+      - handling function pointers, since hot reloading a dll might put it at a different spot. (same problem with loading a savestate from a prev engine run)
 		- OS stuff
             - files:
                 - virtualize
                     - another level of indirection in the os layer. "file handles" that the engine uses aren't actual file handles (virtual).
                     from savestate -> current point in time, all those opened file handles are known, and are wiped out when we restore a savestate
                     then when we read from that virtual file handle again (or maybe a lazy check on all file operations), we re-open the file from the cached path
+                - we store the virtual mappings outside the regular engine memory reservation
             - threads:
                 - Disallow one-off threads. Only threadpool threads allowed. savestates are always "requested" and will be serviced when threadpool is done with all current work
+                - somehow store the thread handles outside regular engine memory reservation
             - mappings (shared mem, etc)
                 - same as files maybe? Have a engine structure we use instead of the raw os primitives (which i would've done anyway) which always does a lazy "am i valid" check on all operations and can reinitialize from some cached metadata about the mapping
-            - graphics: all handled by "stateless" renderer, rendering-related memory should not be included in regular savestate stuff
-- log spam filter. Silence duplicate logs past ~3 consecutive dupes, and every 3 seconds print the number of consecutive duplicate logs we've silenced and reset the count.
+    - graphics: all handled by "stateless" renderer, rendering-related memory should not be included in regular savestate stuff
+
 				
 					
 
 
 - game/engine hot reloading
-    - engine should load <user dll>-X.dll
-    - reload = compile <user dll>.dll -> rename to <user dll>-(X+1).dll -> tell engine -> engine increments hot-reload count (X) and loads the new <user dll>-X.dll
-    - with below savestate memory trick, don't need to do any pointer fixup or anything
-- savestates:
-    - Pass a single GameMemory* to user app. Internally that's just a memory-mapped file at a fixed VA.
-        - investigate how to create a huge "virtual" memory-mapped file. I.E. 50gb virtual mapping, but we only use some, and only that used first portion is committed
-    - all allocators sub-allocate from that one
-    - maybe *everything* in the engine is serializable, so we can write the entire state of the engine to disk and load it back up again
 - enforce user dll can't use system allocator, enforce user dll can't use any static memory... all memory must be sourced from the engine.
     - back this with a static analyzer? runtime analyzer on the loaded user module?
--Relative data structures?
+-Relative data structures
 	- {((s64)&this) - (s64)this } pointer trick
 	- https://jorenjoestar.github.io/post/serialization_for_games/
 
 
-- general purpose allocators
-	- string allocator
-	- mimalloc as "default" allocator
 - Entity/Object model
 	- mostly ecs, but
 		- entities are objects with a transform, a list of entity components, and a list of entity systems that can act on those components
@@ -97,9 +83,6 @@ asset system:
 			there's also world systems that can act on all components in a scene 
 - Implement Relational mappers
 	- OneToMany, OneToOne (normal stdmap), ManyToOne, ManyToMany
-- render basic example scene
-    - Dead simple blinnphong. Not trying to flesh anything out yet. Future - lightmapping, GDR, meshlets & mesh shaders
-- code, asset, shader hot reloading
 - gamepad input 
 - using blender as the editor - exporting to my format
 - UI (Clay?)

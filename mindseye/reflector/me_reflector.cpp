@@ -1,5 +1,6 @@
 #include "core/containers/me_map.h"
 #include "core/me_log.h"
+#include "core/me_memory.h"
 #include "platform/me_os.h"
 #include "core/me_arena.h"
 #include "core/me_filesystem.h"
@@ -995,9 +996,9 @@ int main(int argc, char *argv[])
     const char *projectRootDir = argv[2];
     const char *headerOutputFolder = argv[3];
 
-    meAllocator *systemAllocator = GetSystemAllocator();
-    Arena &reflectorArena = *MENEW(systemAllocator, Arena);
-    reflectorArena = ArenaInit(MEGABYTES_BYTES(100ull), "Main reflector arena", systemAllocator);
+    meAllocator *rootAllocator = GetDefaultAllocator();
+    Arena &reflectorArena = *MENEW(rootAllocator, Arena);
+    reflectorArena = ArenaInit(MEGABYTES_BYTES(1), "Main reflector arena", rootAllocator);
     // create a header file on disk that is a sort of "unity" build single file that includes all the files we want to run our reflection parser on
     DynArray<CompileCommand> compileCommands = CompileDatabaseToCommandsList(&reflectorArena, compileCmdsDatabaseFilePath);
     if (DynArrayGetSize(compileCommands) == 0)

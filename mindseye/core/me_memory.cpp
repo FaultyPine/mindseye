@@ -3,8 +3,6 @@
 #include "core/me_app.h"
 #include "core/me_arena.h"
 #include "me_memory.h"
-#include "core/containers/me_stack.h"
-#include "core/me_core.h"
 #include "platform/me_os.h"
 #include "external/mimalloc/include/mimalloc.h"
 
@@ -20,42 +18,40 @@ ScopedAllocation::~ScopedAllocation()
     MEFREE(allocator, data);
 }
 
-Allocation meSystemAllocator::meAlloc(u64 size)
-{
-	Allocation reservation = Allocation(meOSReserveVirtualMemory(size), size);
-	meOSCommitVirtualMemory(reservation.data, reservation.size);
-	return reservation;
-}
-
-Allocation meSystemAllocator::meReserve(u64 size)
-{
-    return Allocation(meOSReserveVirtualMemory(size), size);
-}
-
-void meSystemAllocator::meFree(void* allocation)
-{
-    meOSFreeVirtualMemory(allocation);
-}
-
-void meSystemAllocator::meClear(bool deleteMemory)
-{
-    // noop, can't really "clear" the system allocations
-    UNIMPLEMENTED();
-}
-
-meAllocator* GetSystemAllocator()
-{
-    static meSystemAllocator system = meSystemAllocator();
-    return &system;
-}
+#define HEAP_SIZE GIGABYTES_BYTES(16)
+#define HEAP_METADATA_SIZE MEGABYTES_BYTES(256)
 
 struct meMimallocAllocator : meAllocator
 {
-    meMimallocAllocator() : meAllocator(STRING_LIT("mimalloc")) {}
+    mi_heap_t* heap;
+
+    void meFree(void* ptr) override
+    {
+        mi_free(ptr);
+    }
+
+    meMimallocAllocator() : meAllocator(STRING_LIT("mimalloc"))
+    {
+        u64 total = HEAP_SIZE + HEAP_METADATA_SIZE;
+        u64 alignment = mi_arena_min_alignment();
+        char* base = (char*)meOSReserveVirtualMemory(total + alignment);
+
+        // mimalloc 3 allocates heap and thread metadata from its main heap, so allocate enough space for all of it
+        u64 address = (u64)base;
+        char* storage = (char*)((address + alignment - 1) & ~(alignment - 1));
+        char* metadata = storage + HEAP_SIZE;
+        mi_option_enable(mi_option_disallow_os_alloc);
+        mi_option_enable(mi_option_purge_decommits);
+        mi_option_set(mi_option_arena_max_object_size, HEAP_SIZE / 1024); // KiB
+        mi_manage_os_memory_ex(metadata, HEAP_METADATA_SIZE, false, false, true, -1, false, nullptr);
+        mi_arena_id_t id;
+        mi_manage_os_memory_ex(storage, HEAP_SIZE, false, false, true, -1, true, &id);
+        heap = mi_heap_new_in_arena(id);
+    }
 
     Allocation meAlloc(u64 size) override
     {
-        void* data = mi_malloc(size);
+        void* data = mi_heap_malloc(heap, size);
         return Allocation(data, data ? size : 0);
     }
 
@@ -63,17 +59,13 @@ struct meMimallocAllocator : meAllocator
     {
         if (newSize == 0)
         {
-            mi_free(allocation.data);
+            meFree(allocation.data);
             return {};
         }
-        void* data = mi_realloc(allocation.data, newSize);
+        void* data = mi_heap_realloc(heap, allocation.data, newSize);
         return Allocation(data, data ? newSize : 0);
     }
 
-    void meFree(void* allocation) override
-    {
-        mi_free(allocation);
-    }
 };
 
 meAllocator* GetDefaultAllocator()
@@ -82,10 +74,7 @@ meAllocator* GetDefaultAllocator()
     return &allocator;
 }
 
-// TODO: for some reason this isn't being initialized right
-// i'm passing it by ref into ArenaInit but the actual scratchWork isn't being updated???
-// idk what's going on.
-thread_local ArenaTLScratch scratchWork; // individual systems are in charge of handling their own allocations here.
+thread_local ArenaTLScratch scratchWork;
 
 // NOTE: use with caution
 // lifetime of allocations here is high-level concept in that
@@ -94,9 +83,8 @@ thread_local ArenaTLScratch scratchWork; // individual systems are in charge of 
 // OR ^ don't use a thread_local. Use an array of arenas indexed by thread id/idx. Then each thread is responsible for having a "Sync point" every so often that clears it's scratch arena
 MEAPI meAllocator* GetTLScratch()
 {
-	if (!scratchWork.backing_mem)
+	if (!scratchWork.backingAllocator)
 	{
-		new(&scratchWork) ArenaTLScratch();
 		ArenaInit(scratchWork, KILOBYTES_BYTES(256), "Threadlocal Scratch", GetDefaultAllocator());
 	}
 	return &scratchWork;
@@ -127,24 +115,13 @@ bool BufferCopy(meSpan dst, meSpan src)
 
 #ifndef ME_CORE_ONLY
 
-#define ROOT_ARENA_SIZE              GIGABYTES_BYTES(2)
-#define ENGINE_ARENA_SIZE            MEGABYTES_BYTES(1024)
-#define ENGINE_FRAME_ARENA_SIZE      MEGABYTES_BYTES(64)
-#define ENGINE_SCENE_ARENA_SIZE      MEGABYTES_BYTES(128)
-#define GAME_ARENA_SIZE              MEGABYTES_BYTES(512)
-
 void InitializeAllocatorSystem(EngineContext* engine)
 {
-    // One large write-watch-tracked virtual allocation (reserved + committed).
-    // Dirty pages can be queried each frame for the rewind/delta-savestate system.
-    void* mem = meOSAllocWriteTracked(ROOT_ARENA_SIZE);
-    ME_ASSERT(mem);
-    ArenaInitFromMemory(engine->rootArena, mem, ROOT_ARENA_SIZE, "Root");
-
-    ArenaInit(engine->engineArena,          ENGINE_ARENA_SIZE,       "Engine",       &engine->rootArena);
-    ArenaInit(engine->engineFrameAllocator, ENGINE_FRAME_ARENA_SIZE, "Engine Frame", &engine->rootArena);
-    ArenaInit(engine->engineSceneAllocator, ENGINE_SCENE_ARENA_SIZE, "Engine Scene", &engine->rootArena);
-    ArenaInit(engine->gameArena,            GAME_ARENA_SIZE,         "Game",         &engine->rootArena);
+    u64 chunkSize = MEGABYTES_BYTES(1);
+    ArenaInit(engine->engineArena, chunkSize, "Engine");
+    ArenaInit(engine->engineFrameAllocator, chunkSize, "Engine Frame");
+    ArenaInit(engine->engineSceneAllocator, chunkSize, "Engine Scene");
+    ArenaInit(engine->gameArena, chunkSize, "Game");
 }
 
 #endif
