@@ -101,11 +101,11 @@ int main(int argc, char** argv)
     // ================ Shared compiler and linker flags ======================
     const char* commonCompilerFlags =
         "-std=c++20 -march=native -g -gno-column-info -Wall -Wextra -Wno-unused-parameter "
-        "-Wno-microsoft-include -Wno-deprecated-declarations -ferror-limit=500";
+        "-Wno-microsoft-include -Wno-deprecated-declarations -ferror-limit=500 -DTRACY_ENABLE=1 -DTRACY_ON_DEMAND=1";
     Strings common = words(commonCompilerFlags);
     const char* releaseCompilerFlags = "-O2 -DNDEBUG -DBUILD_DEBUG=0 -DSHIPPING_BUILD=1 -DBX_CONFIG_DEBUG=0";
     const char* debugCompilerFlags =
-        "-O0 -D_DEBUG -DBUILD_DEBUG=1 -DSHIPPING_BUILD=0 -DBX_CONFIG_DEBUG=1 -fno-pie -DTRACY_ENABLE=1";
+        "-O0 -D_DEBUG -DBUILD_DEBUG=1 -DSHIPPING_BUILD=0 -DBX_CONFIG_DEBUG=1 -fno-pie";
     append(common, words(release ? releaseCompilerFlags : debugCompilerFlags));
     if (asan)
     {
