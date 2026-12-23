@@ -30,6 +30,8 @@ meSerializeResult::ResultType meSerializeTryReadHeader(
 
 meSerializeResult SerializeBlocking(SerializationContext& ctx);
 
+bool SerializeToFileBlocking(StringView path, meSpan source, meTypeDescriptor* type);
+
 void DeserializeBlocking(SerializationContext& ctx);
 
 void DeserializeFromFileBlocking(

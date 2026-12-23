@@ -524,6 +524,26 @@ bool deserializationDisallowed(
 	return false;
 }
 
+bool SerializeToFileBlocking(StringView path, meSpan source, meTypeDescriptor* type)
+{
+    SerializationContext ctx = {};
+    ctx.allocator = GetTLScratch();
+    ctx.source = source;
+    ctx.typeDesc = type;
+    meSerializeResult result = SerializeBlocking(ctx);
+    if (result != meSerializeResult::SER_SUCCESS)
+    {
+        LOG_ERROR(Serialize, "Failed to serialize data for {}", LogSV(path));
+        return false;
+    }
+    if (!meOSWriteFileContentAtomic(path, ctx.dest.data, ctx.dest.size))
+    {
+        LOG_ERROR(Serialize, "Failed to write file {}", LogSV(path));
+        return false;
+    }
+    return true;
+}
+
 void DeserializeFromFileBlocking(
 	StringView filepath,
 	SerializationContext& ctx)

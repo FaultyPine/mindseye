@@ -2,11 +2,11 @@
 #include "core/me_defines.h"
 #include "core/me_log.h"
 #include "core/me_app.h"
+#include "core/me_serialize.h"
 #include "me_editor.h"
 
 #include "external/bgfx/bgfx/3rdparty/dear-imgui/imgui.h"
 #include "core/me_memory.h"
-#include "core/me_serialize.h"
 #include "core/me_string.h"
 #include "platform/me_os.h"
 
@@ -310,17 +310,6 @@ void saveConfigFn(void* data)
     meTaskGraph task = meTaskGraph::Create();
     task.emplace([data](){
         T* config = (T*)data;
-        SerializationContext ctx = {};
-        ctx.allocator = GetTLScratch();
-        ctx.source = SPAN_FROM(*config);
-        ctx.typeDesc = meTypeDescriptorFind<T>();
-        meSerializeResult result = SerializeBlocking(ctx);
-        if (result != meSerializeResult::SER_SUCCESS)
-        {
-            LOG_ERROR(Editor, "Failed to save config");
-            QueueBasicNotification(STRING_LIT("Failed to save config"), ImGuiToastType::Error);
-            return;
-        }
         String projectPath = {};
         StringView configDestPath = {};
         if constexpr (std::is_same_v<T, meAppConfig>)
@@ -339,15 +328,16 @@ void saveConfigFn(void* data)
         }
         else if constexpr (std::is_same_v<T, meUserConfig>)
         {
-            configDestPath = StringFormatTmp(STRING_FMT "/" STRING_FMT, STRING_VAARGS(meOSGetWorkingDir()), STRING_VAARGS(StringFromCString(ME_USERCONFIG_FILENAME)));
+            configDestPath = meUserConfigWritePath();
         }
-        if (meOSWriteFileContentAtomic(configDestPath, ctx.dest.data, ctx.dest.size))
+        bool saved = SerializeToFileBlocking(configDestPath, SPAN_FROM(*config), meTypeDescriptorFind<T>());
+        if (saved)
         {
             QueueBasicNotification(STRING_LIT("Successfully saved config"), ImGuiToastType::Success);
         }
         else
         {
-            QueueBasicNotification(STRING_LIT("Failed to write config"), ImGuiToastType::Error);
+            QueueBasicNotification(STRING_LIT("Failed to save config"), ImGuiToastType::Error);
         }
     });
    	meAssetSystemGet().assetTasks->Submit(task);

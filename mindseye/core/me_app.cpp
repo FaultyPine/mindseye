@@ -176,6 +176,12 @@ void RunEngine(EngineContext* engine)
     }
 }
 
+StringView meUserConfigWritePath()
+{
+    meFsFolder folder = meOSGetWorkingDir();
+    return StringFormatTmp(STRING_FMT "/%s", STRING_VAARGS(folder), ME_USERCONFIG_FILENAME);
+}
+
 static void InitializeEngineConfig(EngineContext* engine)
 {
 	// start doing a scan from cwd
@@ -190,30 +196,8 @@ static void InitializeEngineConfig(EngineContext* engine)
 	}
 	if (!userConfigPath)
 	{
-    	// TODO: deduplicate logic with stuff in me_editor that saves config
-	    meUserConfig defaultUserConfig = {};
-		SerializationContext ctx = {};
-        ctx.allocator = GetTLScratch();
-        ctx.source = SPAN_FROM(defaultUserConfig);
-        ctx.typeDesc = meTypeDescriptorFind<meUserConfig>();
-        meSerializeResult result = SerializeBlocking(ctx);
-        if (result != meSerializeResult::SER_SUCCESS)
-        {
-            LOG_ERROR(App, "Failed to save config");
-        }
-        else
-        {
-    		meFsFolder userConfigDestFolder = meOSGetWorkingDir(); // TODO: store the user config in AppData or something. Using working dir for now just for debugging ease
-    		meFsPath userConfigDestPath = StringFormatNew(GetTLScratch(), STRING_FMT "/" STRING_FMT, STRING_VAARGS(userConfigDestFolder), STRING_VAARGS(StringFromCString(ME_USERCONFIG_FILENAME)));
-            if (!meOSWriteFileContentAtomic(userConfigDestPath, ctx.dest.data, ctx.dest.size))
-            {
-                LOG_ERROR(App, "Failed to create new user config");
-            }
-            else
-            {
-                userConfigPath = userConfigDestPath;
-            }
-        }
+		meUserConfig defaultUserConfig = {};
+		SerializeToFileBlocking(meUserConfigWritePath(), SPAN_FROM(defaultUserConfig), &TD_MEUSERCONFIG);
 	}
 	else
 	{

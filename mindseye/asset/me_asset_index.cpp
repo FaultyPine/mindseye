@@ -154,7 +154,6 @@ meAssetType meAssetFindAssetTypeFromFilepath(
 	return MABadData;
 }
 
-// TODO: async process & join at end
 void OnFoundAssetFile(
 	meAssetIndex& assetIndex,
 	StringView assetPath,
@@ -234,8 +233,6 @@ void meAssetIndexInitialize(EngineContext* engine)
 	else
 	{
 		// init asset index from nothing
-
-		// TODO: parallelize this whole thing!
 		OSFileReference dataDirectory = {};
 		dataDirectory.InitWithoutOpening(dataDir);
 		DynArray<OSFileReference> dataFiles = DynArrayCreate<OSFileReference>(GetTLScratch());

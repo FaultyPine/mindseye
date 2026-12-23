@@ -37,6 +37,8 @@ struct MEREFLECT(type) meAppConfig
     u32 pixelsPerUnit = 100;
 };
 
+StringView meUserConfigWritePath();
+
 typedef void(*InitFn)(EngineContext* engine);
 typedef void(*UpdateFn)(EngineContext* engine);
 typedef void(*ShutdownFn)(EngineContext* engine);
