@@ -1057,7 +1057,7 @@ bool meOSReadDirectory(
     ME_PROFILE_FUNCTION();
 	WIN32_FIND_DATAA ffd;
 	StringView folderQuery = StringFormatTmp("%s\\*", folder.path);
-	HANDLE hFind = FindFirstFileA(folderQuery.data, &ffd);
+	HANDLE hFind = FindFirstFileExA(folderQuery.cstr(), FindExInfoBasic, &ffd, FindExSearchNameMatch, NULL, FIND_FIRST_EX_LARGE_FETCH);
     if (hFind == INVALID_HANDLE_VALUE)
 	{
         LOG_ERROR(WindowsPlatform, "ReadDirectory error {} | Invalid file handle: {}",
