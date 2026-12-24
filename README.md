@@ -61,7 +61,12 @@ asset system:
                 - somehow store the thread handles outside regular engine memory reservation
             - mappings (shared mem, etc)
                 - same as files maybe? Have a engine structure we use instead of the raw os primitives (which i would've done anyway) which always does a lazy "am i valid" check on all operations and can reinitialize from some cached metadata about the mapping
-    - graphics: all handled by "stateless" renderer, rendering-related memory should not be included in regular savestate stuff
+    - graphics: 
+      - all handled by "stateless" renderer, rendering-related memory should not be included in regular savestate stuff
+      - remove public renderer apis for uploading textures/shaders/meshes/etc.
+      - instead of meGPUBuffer storing the gpu handle, we have each gpu buffer type (textures, vertexes, indices, shaders, etc) be represented by what properties it takes to create them. We store those in the engine, then the renderer system is in charge of crawling through those and lazily ensuring those are resident and ready. That way, no matter what input the engine gives the renderer, only the renderer is in charge of maintaining residency for gpu-related resources.
+        - "lazy gpu cache". The main renderer code would have something like renderer->Resolve(someMeTexture) -> which becomes a bgfx texture handle
+      - NOTE: maybe I could generalize the above concept "lazy resolver/cache" into something that works for OS handles & assets too... 
 
 				
 					
