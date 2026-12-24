@@ -194,15 +194,15 @@ void OnFoundAssetFile(
 	}
 
     meOSAtomicUpdateU64(assetIndex.nextGeneratedAssetID, Math::Max(old, header.assetHeader.GetID()));
+    u64 assetHash = HashBytesL((u8*)sourceData.data, sourceData.size);
     {
         auto assetToPathMap = assetIndex.assetToPathMap.access();
         auto pathToAssetsMap = assetIndex.pathToAssetsMap.access();
+        auto serializedUniqueIdentifiers = assetIndex.serializedUniqueIdentifiers.access();
 
     	(*assetToPathMap)[header.assetHeader] = filepath;
     	(*pathToAssetsMap)[filepath] = header.assetHeader;
-    }{ // the hash is a bit more eckshponsive so it has it's own lock scope
-        auto serializedUniqueIdentifiers = assetIndex.serializedUniqueIdentifiers.access();
-    	(*serializedUniqueIdentifiers)[header.assetHeader] = HashBytesL((u8*)sourceData.data, sourceData.size);
+    	(*serializedUniqueIdentifiers)[header.assetHeader] = assetHash;
     }
 	for (DynArray_Foreach(header.dependencies, i))
 	{
@@ -235,7 +235,7 @@ void meAssetIndexInitialize(EngineContext* engine)
 		// init asset index from nothing
 		OSFileReference dataDirectory = {};
 		dataDirectory.InitWithoutOpening(dataDir);
-		DynArray<OSFileReference> dataFiles = DynArrayCreate<OSFileReference>(GetTLScratch());
+		DynArray<OSFileReference> dataFiles = DynArrayCreate<OSFileReference>(GetTLScratch(), 500);
 		if (!meFsRecursiveDirectoryWalk(dataDirectory, dataFiles, meAssetSystemGet().assetTasks.get()))
 		{
 			LOG_ERROR(AssetIndex, "Failed to discover all data files from data dir {}", LogSV(dataDir));

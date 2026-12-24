@@ -165,8 +165,9 @@ int main(int argc, char** argv)
     // so with this setting, looking up allocation metadata is slower, but the benefit is we dont have
     // as strict limitations on the size of individual allocations like we would with the defaults.
     // this is a worthwhile tradeoff i think, at least for the current architecture.
-    Strings mimallocFlags = words("-std=c11 -g -DMI_STATIC_LIB -DMI_FREE_USE_PAGEMAP=1");
-    append(mimallocFlags, words(release ? "-O2 -DNDEBUG" : "-O0"));
+    Strings mimallocFlags = words("-std=c11 -g -DMI_STATIC_LIB -DMI_FREE_USE_PAGEMAP=1 -DMI_DEBUG=1");
+    //append(mimallocFlags, words(release ? "-O2 -DNDEBUG" : "-O0"));
+    append(mimallocFlags, words("-O2")); // generally, unless we're debugging mimalloc itself even in debug builds it should be optimized
     mimallocFlags.add(nob_temp_sprintf("-I%s", fullPath("mindseye/external/mimalloc/include")));
     const char* manifest = fullPath("build/reflection.outputs");
     const char* stamp = fullPath("build/reflection.stamp");
