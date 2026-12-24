@@ -66,10 +66,12 @@ asset system:
 				
 					
 
-
 - game/engine hot reloading
-- enforce user dll can't use system allocator, enforce user dll can't use any static memory... all memory must be sourced from the engine.
+  - enforce user dll can't use system allocator, enforce user dll can't use any static memory (add a "pass" to the reflector to check for this???)... all memory must be sourced from the engine.
     - back this with a static analyzer? runtime analyzer on the loaded user module?
+    - Code reloading: supported generally by existing dll swap infra. 
+      - Will not work when also using savestates, unless you have a Live++ license.
+        - if you do, we integrate live++ into the engine, and request code reloads through that which handles the hard parts. With that, we can support code reloading in combo with engine snapshots
 -Relative data structures
 	- {((s64)&this) - (s64)this } pointer trick
 	- https://jorenjoestar.github.io/post/serialization_for_games/
