@@ -295,6 +295,7 @@ void DeinitializeEngineSystems(EngineContext* engine)
 
 void InitializeEngine(s32 argc, char** argv)
 {
+    ME_PROFILER_INIT();
 	meThreadSetName("Engine Main Thread");
     EngineContext* engine = GetEngineCtx();
     engine->isRunning = true;
@@ -348,4 +349,5 @@ void InitializeEngine(s32 argc, char** argv)
     // NOTE: in theory, anything to do with persisted important state should be applied atomically.
     // So if the engine is written well, we *should* be able to do literally nothing for shutdown.
     // DeinitializeEngineSystems(engine);
+    ME_PROFILER_DISPOSE();
 }

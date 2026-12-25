@@ -101,7 +101,8 @@ int main(int argc, char** argv)
     // ================ Shared compiler and linker flags ======================
     const char* commonCompilerFlags =
         "-std=c++20 -march=native -g -gno-column-info -Wall -Wextra -Wno-unused-parameter "
-        "-Wno-microsoft-include -Wno-deprecated-declarations -ferror-limit=500 -DTRACY_ENABLE=1 -DTRACY_ON_DEMAND=1";
+        "-Wno-microsoft-include -Wno-deprecated-declarations -ferror-limit=500 "
+        "-DTRACY_ENABLE=1 -DTRACY_ON_DEMAND -DTRACY_MANUAL_LIFETIME -DTRACY_DELAYED_INIT";
     Strings common = words(commonCompilerFlags);
     const char* releaseCompilerFlags = "-O2 -DNDEBUG -DBUILD_DEBUG=0 -DSHIPPING_BUILD=1 -DBX_CONFIG_DEBUG=0";
     const char* debugCompilerFlags =
