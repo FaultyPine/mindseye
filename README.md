@@ -28,6 +28,8 @@ Then there's no "bulk data" versus "metadata", it's all just assets. We can of c
 ### Current focus
 - better entity/transform support for gltf imports (VirtualCity)
   - most important part is parent/child entity transform hierarchy
+  - BOOKMARK: creating formal Systems concept, with registry for game world and one for assets
+    - all engine systems should eventually become "meSystem"s. They don't need to use ECS, it just allows them to opt into init-time explicit dependencies (therefore multithreaded init), and ticks (again with explicit dependencies)
 ============================
 
 ### Roadmap
