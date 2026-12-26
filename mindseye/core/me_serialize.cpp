@@ -11,18 +11,6 @@
 
 ME_DEFINE_LOG_CATEGORY(Serialize);
 
-using FieldPredicate = bool (*)(const meTypeDescriptorMember&);
-
-static bool ChunkWithTypeDescriptor(
-	const meTypeDescriptor& td,
-	meChunker& chunker,
-	void* data,
-	meAllocator* allocator,
-	const meTypeDescriptor* parentType,
-	meSerializeResult* outResult,
-	const SerializationContext* rootContext = nullptr,
-	FieldPredicate predicate = nullptr);
-
 static u32 meSerializeTypeNameHash(const meTypeDescriptor& typeDesc)
 {
 	return HashBytes((u8*)typeDesc.name.data, (u32)typeDesc.name.len);
@@ -161,7 +149,7 @@ static bool HasChunkableMembers(const meTypeDescriptor& field, bool reading)
 	return type.fields.size && !callback;
 }
 
-static bool ChunkWithTypeDescriptor(
+bool ChunkWithTypeDescriptor(
 	const meTypeDescriptor& td,
 	meChunker& chunker,
 	void* data,

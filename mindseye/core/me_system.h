@@ -22,8 +22,6 @@
 
 using meSystemID = u64;
 
-using meEntityHandle = entt::basic_handle<entt::registry>;
-
 struct meTickContext
 {
     entt::registry& registry;
@@ -53,7 +51,6 @@ struct meSystemRegistry
 {
     meSystemRegistry(meAllocator* allocator);
 
-    entt::registry* registry;
     meAllocator* allocator = nullptr;
     meMap<meSystemID, meSystem> systems = {};
 
@@ -68,12 +65,12 @@ struct meSystemRegistry
 #if defined(NEED_TO_REGISTER_SYSTEM)
 
 #include "core/me_memory.h"
+#include "scene/me_entity.h"
 #include "entt/entity/registry.hpp"
 
 meSystemRegistry::meSystemRegistry(meAllocator* allocator)
 {
     this->allocator = allocator;
-    this->registry = MENEW(allocator, entt::registry);
     this->systems = meMap<meSystemID, meSystem>(allocator);
 }
 
@@ -112,11 +109,14 @@ void CollectDependencies(meSystemDependencies& outDeps, meAllocator* allocator)
         outDeps.deps = DynArrayCreate<meSystemID>(allocator);
         outDeps.isWritableDep = DynArrayCreate<bool>(allocator);
     }
+    auto& registry = GetEngineCtx()->entityGlobals->registry;
     // fold expressions are weird, i'll never remember this syntax....
     ([&]<typename T>{
         using RawType = std::remove_const_t<T>;
         DynArrayPush(outDeps.deps, TypeHash<RawType>());
         DynArrayPush(outDeps.isWritableDep, !std::is_const_v<T>);
+        // prewarm the component storage for these component types
+        registry.template storage<RawType>();
     }.template operator()<Dependencies>(), ...);
 }
 
@@ -142,10 +142,6 @@ meSystemID meSystemRegistry::Emplace()
 {
     meSystemID id = TypeHash<SystemType>();
     ME_ASSERT(systems.find(id) == systems.end());
-
-    // TODO: prepare the registry storage (registry.storage<type>())
-    // here for all the component dependencies of the system so they pre-warm on main thread. Otherwise first access will init them which could race
-
     meSystem system = {};
     std::string_view constexprTypeName = TypeName<SystemType>();
     system.name = StringView(constexprTypeName.data(), constexprTypeName.size());

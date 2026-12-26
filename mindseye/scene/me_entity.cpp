@@ -1,93 +1,98 @@
 
 #include "me_entity.h"
-#include "core/me_core.h"
 #include "core/me_app.h"
-#include "render/me_mesh.h"
+#include "core/me_defines.h"
+#include "core/me_log.h"
+#include "core/me_memory.h"
+#include "reflector/reflection_types.h"
+#include "core/me_serialize.h"
+#include "core/me_chunker.h"
 
-meEntityPool& meEntityGetPool()
+// make sure my type hash matches EnTTs
+static_assert(entt::type_hash<EngineContext>::value() == TypeHash<EngineContext>());
+static_assert(entt::type_hash<StringView>::value() == TypeHash<StringView>());
+
+ME_DECLARE_LOG_CATEGORY(Serialize);
+
+meEntityGlobals& GetEntityGlobals()
 {
-    return *GetEngineCtx()->entityPool;
+    return *GetEngineCtx()->entityGlobals;
 }
 
-void InitializeEntitySystem(EngineContext* engine)
+void InitializeEntitySystem(EngineContext* ctx)
 {
-	engine->entityPool = MENEW(&engine->engineArena, meEntityPool, &engine->engineArena, &engine->engineArena);
-    meEntitySetFlag(ME_RESOURCE_INVALID, EntityFlags_Invalid, true);
-    meEntitySetFlag(ME_RESOURCE_INVALID, EntityFlags_DISABLED, true);
+    ctx->entityGlobals = MENEW(&ctx->engineArena, meEntityGlobals);
 }
 
 void DeinitializeEntitySystem(EngineContext* ctx)
 {
-    ctx->entityPool->Clear();
-    MEDELETE(&ctx->engineArena, meEntityPool, ctx->entityPool);
-    ctx->entityPool = nullptr;
+    MEDELETE(&ctx->engineArena, meEntityGlobals, ctx->entityGlobals);
 }
 
-void meEntitySetFlag(meEntity& ent, EntityFlags flag, bool enabled)
+bool meEntitySerializer(const meTypeDescriptor&, SerializationContext& ctx)
 {
-    u32& bitfield = ent.flags;
-    SET_BIT(bitfield, flag, enabled);
-}
-
-void meEntitySetFlag(EntityRef ent, EntityFlags flag, bool enabled)
-{
-    meEntitySetFlag(meEntityGet(ent), flag, enabled);
-}
-
-bool meEntityIsFlag(const meEntity& data, EntityFlags flag)
-{
-    const u32& bitfield = data.flags;
-    bool result = TEST_BIT(bitfield, flag);
+    meEntity& entity = *(meEntity*)ctx.source.data;
+    meEntityHandle& handle = entity.handle;
+    bool result = true;
+    for (auto [id, storage] : handle.storage())
+    {
+        if (storage.contains(handle))
+        {
+            const entt::type_info& info = storage.info();
+            void* componentData = storage.value(handle);
+            u32 typeHash = info.hash();
+            if (meTypeDescriptor* typeDesc = meTypeDescriptorFind(typeHash))
+            {
+                ctx.chunker->Do(typeHash);
+                result &= ChunkWithTypeDescriptor(*typeDesc, *ctx.chunker, componentData, ctx.allocator, ctx.parentType, ctx.outResult, ctx.rootContext);
+            }
+            // NOTE: it is okay to have components on an entity that are not reflected. Those will simply not be serialized
+        }
+    }
+    u32 endTypeHash = 0; // after all components is a 0 type hash that indicates end so deserializer knows where to stop
+    ctx.chunker->Do(endTypeHash);
     return result;
 }
 
-bool meEntityIsFlag(EntityRef ent, EntityFlags flag)
+bool meEntityDeserializer(const meTypeDescriptor& td, SerializationContext& ctx)
 {
-    return meEntityIsFlag(meEntityGet(ent), flag);
-}
-
-meTypedAsset<MAEntity> meEntityCreateBlankInstance(
-	StringView name)
-{
-    meAsset newEntityAsset = meAssetCreateNewAsset(MAEntity, meResourceType_InstanceAsset);
-    meEntityPool& entityPool = meEntityGetPool();
-    meEntity& ent = entityPool.Get(newEntityAsset);
-    if (name)
+    bool result = true;
+    meEntity& destEntity = *(meEntity*)ctx.dest.data;
+    meEntityHandle& destHandle = destEntity.handle;
+    meEntityRegistry& registry = GetEntityGlobals().registry;
+    destHandle = meEntityHandle(registry, registry.create());
+    u32 typeHash = 0;
+    ctx.chunker->Do(typeHash);
+    while (typeHash != 0 && ctx.chunker->IsValid())
     {
-		ent.name = name;
+        if (meTypeDescriptor* typeDesc = meTypeDescriptorFind(typeHash))
+        {
+            if (auto* pool = destHandle.registry()->storage(typeHash); pool)
+            {
+                ME_ASSERT(!pool->contains(destHandle.entity()));
+                pool->push(destHandle.entity());
+                void* newComponentMem = pool->value(destHandle.entity());
+                typeDesc->setToDefaultsFn(newComponentMem);
+                result &= ChunkWithTypeDescriptor(*typeDesc, *ctx.chunker, newComponentMem, ctx.allocator, ctx.parentType, ctx.outResult, ctx.rootContext);
+            }
+            else
+            {
+                LOG_WARN(Serialize, "Couldn't find component storage during entity deserialization. Make sure to pre-warm the registry with all component types. type = {}", LogSV(typeDesc->name));
+                result = false;
+                break;
+            }
+        }
+        else
+        {
+            LOG_WARN(Serialize, "Failed to find type descriptor for a component serialized on an entity. type hash = {}", typeHash);
+            result = false;
+            break;
+        }
+        ctx.chunker->Do(typeHash);
     }
-    else
+    if (!result)
     {
-		ent.name = StringFormatTmp("UnnamedEntity%i", (u32)newEntityAsset.runtimeHandle.handle);
+        destHandle.destroy();
     }
-    // default bounds is bounds of default mesh
-    ent.authoritativeBoundsOS = meMeshPoolGet().Get(ent.mesh).meshBounds;
-    return newEntityAsset;
+    return result && ctx.chunker->IsValid();
 }
-
-bool meEntityDestroy(EntityRef ent)
-{
-    meEntityPool& entityPool = meEntityGetPool();
-    entityPool.Destroy(ent);
-    return true;
-}
-
-meEntity& meEntityGet(EntityRef ref)
-{
-    meEntityPool& entityPool = meEntityGetPool();
-    return entityPool.Get(ref);
-}
-
-
-struct meEntityAssetLoader : public meAssetLoader
-{
-	using meAssetLoader::meAssetLoader;
-
-	static void RegisterAssetLoader(meEventPayload payload)
-	{
-		meAllocator* allocator = (meAllocator*)payload.payload;
-		meAssetRegisterLoader(MENEW(allocator, meEntityAssetLoader, &TD_MEENTITY, &meEntityGetPool(), meAssetType::MAEntity));
-	}
-};
-
-MEEVENT_REGISTER_STATIC(registerAssetLoader, meEntityAssetLoader::RegisterAssetLoader);

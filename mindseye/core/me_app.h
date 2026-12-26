@@ -19,10 +19,10 @@ struct meTexturePool;
 struct meMeshPool;
 struct meShaderPool;
 struct meScenePool;
-struct meEntityPool;
 struct EditorContext;
 struct meAssetIndex;
 struct meSystemRegistry;
+struct meEntityGlobals;
 
 inline const char* ME_USERCONFIG_FILENAME = "mindseye.config";
 struct MEREFLECT(type) meUserConfig
@@ -91,7 +91,8 @@ struct EngineContext
     Arena engineFrameAllocator = {}; // cleared at the end of each frame
     Arena engineSceneAllocator = {}; // persistent for a scene
 
-    meSystemRegistry* systemRegistry = {};
+    meEntityGlobals* entityGlobals = nullptr;
+    meSystemRegistry* systemRegistry = nullptr;
     RendererFrontend* renderer = nullptr;
 	EditorContext* editor = nullptr;
 	meAssetIndex* assetIndex = nullptr;
@@ -99,7 +100,6 @@ struct EngineContext
     CommandLineArgs* cmdLine = nullptr;
 
 	meScenePool* scenePool = nullptr;
-    meEntityPool* entityPool = nullptr;
 	meMaterialPool* materialSystem = nullptr;
 	meTexturePool* textureSystem = nullptr;
 	meMeshPool* meshSystem = nullptr;

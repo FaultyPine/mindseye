@@ -37,3 +37,15 @@ void DeserializeBlocking(SerializationContext& ctx);
 void DeserializeFromFileBlocking(
 	StringView file,
 	SerializationContext& ctx);
+
+using FieldPredicate = bool (*)(const meTypeDescriptorMember&);
+
+bool ChunkWithTypeDescriptor(
+	const meTypeDescriptor& td,
+	meChunker& chunker,
+	void* data,
+	meAllocator* allocator,
+	const meTypeDescriptor* parentType,
+	meSerializeResult* outResult,
+	const SerializationContext* rootContext = nullptr,
+	FieldPredicate predicate = nullptr);

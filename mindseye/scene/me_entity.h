@@ -1,70 +1,54 @@
 #pragma once
 
 #include "core/me_defines.h"
-#include "scene/me_transform.h"
-#include "core/containers/me_map.h"
-#include "core/me_core.h"
 #include "asset/me_asset.h"
-#include "render/me_mesh.h"
-struct Arena;
+#include "entt/entity/fwd.hpp"
 
-typedef u32 EntityFlags;
-enum EntityFlags_
-{
-	EntityFlags_Invalid = 1,
-    EntityFlags_DISABLED,
-	EntityFlags_HIDDEN,
-    EntityFlags_Selected,
+#define ENTT_USE_ATOMIC
+// really don't like that we have to pull in these heavy entt headers... we ned them for the entity handle though...
+#include "entt/entity/registry.hpp"
+#include "entt/entity/handle.hpp"
 
-    EntityFlags_NUM_ENTITY_FLAGS,
-};
-STATIC_ASSERT(EntityFlags_NUM_ENTITY_FLAGS < 32);
+using meEntityHandle = entt::basic_handle<entt::registry>;
+using meEntityRegistry = entt::registry;
+
+// BOOKMARK: switch these to tag components
+// typedef u32 EntityFlags;
+// enum EntityFlags_
+// {
+// 	EntityFlags_Invalid = 1,
+//     EntityFlags_DISABLED,
+// 	EntityFlags_HIDDEN,
+//     EntityFlags_Selected,
+
+//     EntityFlags_NUM_ENTITY_FLAGS,
+// };
+// STATIC_ASSERT(EntityFlags_NUM_ENTITY_FLAGS < 32);
 
 typedef meResource EntityRef;
 
-struct MEREFLECT(type) meEntity : public meBaseAsset
+struct meEntityGlobals
+{
+    meEntityRegistry registry;
+};
+
+struct MEREFLECT(type, Serializer = meEntitySerializer, Deserializer = meEntityDeserializer)
+meEntity : public meBaseAsset
 {
     using meBaseAsset::meBaseAsset;
 
-    meTransform transform = {};
-    MEREFLECT(tooltip = "The 'appearance' of the entity")
-    meTypedAsset<MAMesh> mesh = {};
-	// gameplay-focused bounds. Rendering bounds including anims may be different (stored on mesh)
-    // in object-space
-    BoundingBox authoritativeBoundsOS = {}; 
-    EntityFlags flags = 0;
-	String name = {};
+    MEREFLECT(exclude) meEntityHandle handle = {};
+
+    operator meEntityHandle() { return handle; }
 };
 
-
-struct meEntityPool : public meResourcePool<meEntity>
-{
-	meEntityPool(
-		meAllocator* resourceAllocator,
-		meAllocator* payloadAllocator) :
-		meResourcePool<meEntity>(resourceAllocator, payloadAllocator) {}
-
-	meAssetType GetAssetType() const
-	{
-		return MAEntity;
-	}
-};
 
 void InitializeEntitySystem(EngineContext* engine);
 void DeinitializeEntitySystem(EngineContext* engine);
-meEntityPool& meEntityGetPool();
+meEntityGlobals& GetEntityGlobals();
 
-MEAPI meTypedAsset<MAEntity> meEntityCreateBlankInstance(
-	StringView name = {});
-MEAPI bool meEntityDestroy(EntityRef ent);
-MEAPI meEntity& meEntityGet(EntityRef ent);
-
-MEAPI void meEntitySetFlag(EntityRef ent, EntityFlags flag, bool enabled);
-MEAPI void meEntitySetFlag(meEntity& ent, EntityFlags flag, bool enabled);
-MEAPI bool meEntityIsFlag(EntityRef ent, EntityFlags flag);
-MEAPI bool meEntityIsFlag(const meEntity& ent, EntityFlags flag);
-
-
+bool meEntitySerializer(const meTypeDescriptor&, SerializationContext& ctx);
+bool meEntityDeserializer(const meTypeDescriptor& td, SerializationContext& ctx);
 
 #ifndef ME_REFLECTING
 #include "generatedtypes/me_entity.generated.h"
