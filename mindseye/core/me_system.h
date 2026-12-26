@@ -1,9 +1,19 @@
 #pragma once
 
+// ECS System interface
+// to make a system:
+// struct myNewSystem : public meSystem
+// void Init();
+// void Tick(meTickContext&) // tick function is optional on a system
+//
+// then, in a translation unit that defines NEED_TO_REGISTER_SYSTEM...
+// meSystemRegistry.Emplace<myNewSystem, Init<>, Tick<>>();
+
+
 #include "core/containers/dynarray.h"
 #include "core/me_defines.h"
 #include "core/containers/me_map.h"
-#include "entt/entity/fwd.hpp"
+#include "entt/fwd.hpp"
 #include <type_traits>
 
 #ifdef __INTELLISENSE__
@@ -29,6 +39,7 @@ struct meSystemDependencies
 struct meSystem
 {
     void* instance;
+    StringView name;
     meSystemTickFn tickFn;
     // NOTE: ideally, init should also be able to handle *re* initializing
     meSystemInitFn initFn;
@@ -38,16 +49,17 @@ struct meSystem
 
 struct meSystemRegistry
 {
-    meSystemRegistry(meAllocator* allocator) : allocator(allocator), systems(allocator)
-    {}
+    meSystemRegistry(meAllocator* allocator);
 
+    entt::registry* registry;
     meAllocator* allocator = nullptr;
     meMap<meSystemID, meSystem> systems = {};
 
     template <typename SystemType, typename... Dependencies>
     meSystemID Emplace();
 
-    void Execute(meSystemID id, meTickContext ctx);
+    void Init();
+    void Execute();
 };
 
 // Expensive EnTT stuff here - only included in translation unit(s) that need to register systems
@@ -55,6 +67,13 @@ struct meSystemRegistry
 
 #include "core/me_memory.h"
 #include "entt/entity/registry.hpp"
+
+meSystemRegistry::meSystemRegistry(meAllocator* allocator)
+{
+    this->allocator = allocator;
+    this->registry = MENEW(allocator, entt::registry);
+    this->systems = meMap<meSystemID, meSystem>(allocator);
+}
 
 template <typename SystemType, typename... Components>
 void TickSystem(void* instance, meTickContext& ctx)
@@ -118,10 +137,12 @@ void RegisterDependencies(meAllocator* allocator, meSystem& system, Tick<Compone
 template <typename SystemType, typename... Dependencies>
 meSystemID meSystemRegistry::Emplace()
 {
-    meSystemID id = TypeHash<std::remove_const_t<SystemType>>();
+    meSystemID id = TypeHash<SystemType>();
     ME_ASSERT(systems.find(id) == systems.end());
 
     meSystem system = {};
+    std::string_view constexprTypeName = TypeName<SystemType>();
+    system.name = StringView(constexprTypeName.data(), constexprTypeName.size());
     system.instance = MENEW(allocator, SystemType);
     (RegisterDependencies<SystemType>(allocator, system, Dependencies{}), ...);
     systems[id] = system;

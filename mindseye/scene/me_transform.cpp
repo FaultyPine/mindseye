@@ -1,6 +1,8 @@
 
 #include "me_transform.h"
+#include "core/me_log.h"
 
+ME_DEFINE_LOG_CATEGORY(Transform);
 
 
 bool BoundingBox::Intersects(const BoundingBox& other) const
@@ -10,3 +12,13 @@ bool BoundingBox::Intersects(const BoundingBox& other) const
 		(min.z <= other.max.z && max.z >= other.min.z);
 }
 
+
+void meTransformSystem::Init()
+{
+
+}
+
+void meTransformSystem::Tick(meTickContext& ctx)
+{
+
+}

@@ -1,12 +1,26 @@
 #include "me_system.h"
 
 
-
-void meSystemRegistry::Execute(meSystemID id, meTickContext& ctx)
+void meSystemRegistry::Init()
 {
-    meSystem* system;
-    if (systems.at(id, system) && system->tickFn)
+    for (auto& [systemID, system] : systems)
     {
-        system->tickFn(system->instance, ctx);
+        if (system.initFn)
+        {
+            system.initFn(system.instance);
+        }
+    }
+}
+
+
+void meSystemRegistry::Execute()
+{
+    meTickContext ctx = {.registry = *this->registry};
+    for (auto& [systemID, system] : systems)
+    {
+        if (system.tickFn)
+        {
+            system.tickFn(system.instance, ctx);
+        }
     }
 }

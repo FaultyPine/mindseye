@@ -2,20 +2,21 @@
 
 #include "core/me_defines.h"
 #include "core/me_math.h"
+#include "core/me_system.h"
 
 #ifndef ME_REFLECTING
 #include "generatedtypes/me_transform.generated.h"
 #endif
 
-struct MEREFLECT(type) meTransform 
+struct MEREFLECT(type) meTransform
 {
     glm::vec3 position = glm::vec3(0);
     glm::vec3 scale = glm::vec3(1);
 	glm::quat rotation = glm::identity<glm::quat>();
 
     meTransform(
-        const glm::vec3& pos = glm::vec3(0), 
-        const glm::vec3& scl = glm::vec3(1), 
+        const glm::vec3& pos = glm::vec3(0),
+        const glm::vec3& scl = glm::vec3(1),
 		const glm::quat& rot = glm::identity<glm::quat>())
     {
         position = pos;
@@ -29,13 +30,13 @@ struct MEREFLECT(type) meTransform
 		glm::decompose(mat, scale, rotation, position, skew, perspective);
 	}
 
-    glm::mat4 ToWorldFromModelMatrix() const 
+    glm::mat4 ToWorldFromModelMatrix() const
     {
         return Math::Position3DToModelMat(position, scale, rotation);
     }
 };
 
-struct MEREFLECT(type) BoundingBox 
+struct MEREFLECT(type) BoundingBox
 {
     BoundingBox() = default;
     BoundingBox(glm::vec3 mn, glm::vec3 mx) {min = mn; max = mx;}
@@ -56,4 +57,11 @@ struct MEREFLECT(type) BoundingBox
         return halfExtents;
     }
 	bool Intersects(const BoundingBox& other) const;
+};
+
+
+struct meTransformSystem : public meSystem
+{
+    void Init();
+    void Tick(meTickContext&);
 };

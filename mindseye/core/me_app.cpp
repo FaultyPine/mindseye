@@ -2,6 +2,10 @@
 #include "core/me_profile.h"
 #include "core/me_ptrs.h"
 
+#define NEED_TO_REGISTER_SYSTEM
+#include "core/me_system.h"
+
+
 #include "core/me_string.h"
 #include "me_core.h"
 #include "core/me_log.h"
@@ -158,6 +162,7 @@ void RunEngine(EngineContext* engine)
         meOSTick(engine);
 		engine->renderer->BeginImguiContext();
 		engine->userApp.ActiveCallbacks().updateFn(engine);
+		engine->systemRegistry->Execute();
 		engine->sceneSystem->Tick(engine);
 		meEditorTick(engine);
         RenderInput renderInput = {};
@@ -267,6 +272,10 @@ void InitializeEngineSystems(EngineContext* engine)
 
 	meSceneInitializeLate(engine);
 
+	engine->systemRegistry = MENEW(&engine->engineArena, meSystemRegistry, &engine->engineArena);
+	engine->systemRegistry->Emplace<meTransformSystem, Init<>, Tick<>>();
+
+	engine->systemRegistry->Init();
 }
 
 void RunEngineTests(EngineContext* engine)

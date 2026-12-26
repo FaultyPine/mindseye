@@ -82,7 +82,7 @@ struct remove_reference<T&&> {
 };
 
 template <typename T>
-typename remove_reference<T>::type&& meMove(T&& arg) noexcept 
+typename remove_reference<T>::type&& meMove(T&& arg) noexcept
 {
     return static_cast<typename remove_reference<T>::type&&>(arg);
 }
@@ -95,22 +95,22 @@ MEAPI u64 HashBytesL(u8* data, u32 size);
 constexpr u64 FNV_offset_basis_u64 = 0xcbf29ce484222325;
 constexpr u64 FNV_prime_u64 = 0x100000001b3;
 
-consteval u64 HashStringComptimeL(const char* str, u64 value = FNV_offset_basis_u64) 
+consteval u64 HashStringComptimeL(const char* str, u64 value = FNV_offset_basis_u64)
 {
-    return (str[0] == '\0') ? value : 
+    return (str[0] == '\0') ? value :
 		HashStringComptimeL(&str[1], (value ^ static_cast<u64>(str[0])) * FNV_prime_u64);
 }
 constexpr u32 FNV_offset_basis_u32 = 0x811c9dc5;
 constexpr u32 FNV_prime_u32 = 0x01000193;
-consteval u32 HashStringComptime(const char* str, u32 value = FNV_offset_basis_u32) 
+consteval u32 HashStringComptime(const char* str, u32 value = FNV_offset_basis_u32)
 {
-    return (str[0] == '\0') ? value : 
+    return (str[0] == '\0') ? value :
 		HashStringComptime(&str[1], (value ^ static_cast<u32>(str[0])) * FNV_prime_u32);
 }
-constexpr u64 HashStringComptime(std::string_view str) 
+constexpr u64 HashStringComptime(std::string_view str)
 {
     u64 hash = 14695981039346656037ull;
-    for (char c : str) 
+    for (char c : str)
     {
         hash ^= static_cast<unsigned char>(c);
         hash *= 1099511628211ull;
@@ -126,7 +126,7 @@ void HashCombineImpl(u64& seed, const T& val) {
 template <typename... Types>
 u64 HashCombine(const Types&... args) {
     u64 seed = 0;
-    (HashCombineImpl(seed, args), ...); 
+    (HashCombineImpl(seed, args), ...);
     return seed;
 }
 
@@ -137,24 +137,29 @@ u32 PackFloatsToU32(float f1, float f2, float f3, float f4);
 
 
 template<typename T>
-constexpr u64 TypeHash() {
+constexpr std::string_view TypeName()
+{
 #if defined(__clang__) || defined(__GNUC__)
     constexpr std::string_view name = __PRETTY_FUNCTION__;
     // Format: constexpr std::size_t TypeHash() [with T = ...]
     constexpr std::string_view prefix = "T = ";
     auto start = name.find(prefix) + prefix.size();
     auto end = name.find(']', start);
-    return HashStringComptime(name.substr(start, end - start));
+    return name.substr(start, end - start);
 #elif defined(_MSC_VER)
     constexpr std::string_view name = __FUNCSIG__;
     // Format: size_t __cdecl typeid_util::TypeHash<...>(void)
     constexpr std::string_view prefix = "TypeHash<";
     auto start = name.find(prefix) + prefix.size();
     auto end = name.find('>', start);
-    return HashStringComptime(name.substr(start, end - start));
+    return name.substr(start, end - start);
 #else
     // Fallback: use typeid
-    return HashStringComptime(typeid(T).name());
+    return typeid(T).name();
 #endif
 }
-
+template<typename T>
+constexpr u64 TypeHash()
+{
+    return HashStringComptime(TypeName<T>());
+}
