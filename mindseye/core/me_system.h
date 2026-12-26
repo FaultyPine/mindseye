@@ -22,6 +22,8 @@
 
 using meSystemID = u64;
 
+using meEntityHandle = entt::basic_handle<entt::registry>;
+
 struct meTickContext
 {
     entt::registry& registry;
@@ -108,12 +110,13 @@ void CollectDependencies(meSystemDependencies& outDeps, meAllocator* allocator)
     if (!outDeps.deps)
     {
         outDeps.deps = DynArrayCreate<meSystemID>(allocator);
+        outDeps.isWritableDep = DynArrayCreate<bool>(allocator);
     }
     // fold expressions are weird, i'll never remember this syntax....
     ([&]<typename T>{
         using RawType = std::remove_const_t<T>;
         DynArrayPush(outDeps.deps, TypeHash<RawType>());
-        DynArrayPush(outDeps.isWritableDep, std::is_const_v<T>());
+        DynArrayPush(outDeps.isWritableDep, !std::is_const_v<T>);
     }.template operator()<Dependencies>(), ...);
 }
 
@@ -139,6 +142,9 @@ meSystemID meSystemRegistry::Emplace()
 {
     meSystemID id = TypeHash<SystemType>();
     ME_ASSERT(systems.find(id) == systems.end());
+
+    // TODO: prepare the registry storage (registry.storage<type>())
+    // here for all the component dependencies of the system so they pre-warm on main thread. Otherwise first access will init them which could race
 
     meSystem system = {};
     std::string_view constexprTypeName = TypeName<SystemType>();

@@ -20,5 +20,5 @@ void meTransformSystem::Init()
 
 void meTransformSystem::Tick(meTickContext& ctx)
 {
-
+    // idea in the future is to have this resolve any dirty parent-child transforms
 }

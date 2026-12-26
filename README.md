@@ -28,10 +28,13 @@ Then there's no "bulk data" versus "metadata", it's all just assets. We can of c
 ### Current focus
 - better entity/transform support for gltf imports (VirtualCity)
   - most important part is parent/child entity transform hierarchy
-  - BOOKMARK: creating formal Systems concept, with registry for game world and one for assets
+  - creating formal Systems concept, with registry for game world and one for assets
     - all engine systems should eventually become "meSystem"s. They don't need to use ECS, it just allows them to opt into init-time explicit dependencies (therefore multithreaded init), and ticks (again with explicit dependencies)
     - start with meTransform and BoundingBox being components and a new meHierarchy component that has firstChild/nextSibling/parent entity refs, and make the first actual system meTransformSystem work with those 
-    - BOOKMARK: just made meTransformSystem. Now need to create actual ecs entities from scene load and give them transform/boundingbox components.
+    - BOOKMARK: need to rewrite existing meEntity. 
+      - im thinking a type that has a meEntityHandle (or inherits from it), and 
+        specifies custom serialization stuff. When we write, we write a list of the components first, then iterate the components on the entity and find ones with reflection info and serialize those, same for deser and equality and deepcopy and all that.
+
     - ECS TODO: entt storage mixin, that calls a validation function on every component access/modify function. We use our storage mixin in the registry, then create permissions bitsets for ro/rw, and set those based on the Systems declared dependencies before a system is about to init or tick
 ============================
 

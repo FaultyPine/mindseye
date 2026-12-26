@@ -8,6 +8,13 @@
 #include "generatedtypes/me_transform.generated.h"
 #endif
 
+struct meHierarchy
+{
+    entt::entity parent; // up the tree
+    entt::entity firstChild; // to the right in the tree
+    entt::entity nextSibling; // down the tree
+};
+
 struct MEREFLECT(type) meTransform
 {
     glm::vec3 position = glm::vec3(0);
@@ -38,14 +45,15 @@ struct MEREFLECT(type) meTransform
 
 struct MEREFLECT(type) BoundingBox
 {
+    glm::vec3 min = glm::vec3(0);
+    glm::vec3 max = glm::vec3(1);
+
     BoundingBox() = default;
     BoundingBox(glm::vec3 mn, glm::vec3 mx) {min = mn; max = mx;}
     static BoundingBox FromCenterHalfExtents(glm::vec3 center, glm::vec3 halfExtents)
     {
         return BoundingBox(center - halfExtents, center + halfExtents);
     }
-    glm::vec3 min = glm::vec3(0);
-    glm::vec3 max = glm::vec3(1);
     glm::vec3 center()
     {
         glm::vec3 center = min + ((max - min) / 2.0f);
