@@ -107,13 +107,13 @@ consteval u32 HashStringComptime(const char* str, u32 value = FNV_offset_basis_u
     return (str[0] == '\0') ? value :
 		HashStringComptime(&str[1], (value ^ static_cast<u32>(str[0])) * FNV_prime_u32);
 }
-constexpr u64 HashStringComptime(std::string_view str)
+constexpr u32 HashStringComptime(std::string_view str)
 {
-    u64 hash = 14695981039346656037ull;
+    u32 hash = FNV_offset_basis_u32;
     for (char c : str)
     {
         hash ^= static_cast<unsigned char>(c);
-        hash *= 1099511628211ull;
+        hash *= FNV_prime_u32;
     }
     return hash;
 }
@@ -159,7 +159,7 @@ constexpr std::string_view TypeName()
 #endif
 }
 template<typename T>
-constexpr u64 TypeHash()
+constexpr u32 TypeHash()
 {
     return HashStringComptime(TypeName<T>());
 }
