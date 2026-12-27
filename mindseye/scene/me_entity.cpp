@@ -8,6 +8,7 @@
 #include "reflector/reflection_types.h"
 #include "core/me_serialize.h"
 #include "core/me_chunker.h"
+#include "core/containers/me_hybrid_array.h"
 
 // make sure my type hash matches EnTTs
 static_assert(entt::type_hash<EngineContext>::value() == TypeHash<EngineContext>());
@@ -85,6 +86,9 @@ void InitializeEntitySystem(EngineContext* ctx)
         registry->storage<EntityName>();
         registry->storage<BoundingBox>();
         registry->storage<meTypedAsset<MAMesh>>();
+        registry->storage<EntityTemplateSource>();
+        registry->storage<EntityFlag_Disabled>();
+        registry->storage<EntityFlag_Hidden>();
     }
 
     globals.entityPool = MENEW(allocator, meEntityPool, allocator, globals);
@@ -105,6 +109,76 @@ static void RegisterEntityLoader(meEventPayload payload)
 }
 
 MEEVENT_REGISTER_STATIC(registerAssetLoader, RegisterEntityLoader);
+
+static bool CopyComponent(meEntityRegistry::common_type& target, entt::entity dest,
+    meEntityRegistry::common_type& storage, entt::entity source)
+{
+    if (target.info() != storage.info())
+    {
+        return false;
+    }
+    if (target.contains(dest))
+    {
+        return false;
+    }
+    auto inserted = target.push(dest, storage.value(source));
+    return inserted != target.end();
+}
+
+bool meEntityCopyComponents(meEntityHandle dest, meEntityHandle source)
+{
+    if (!dest || !source || dest == source)
+    {
+        return false;
+    }
+
+    HybridArray<meEntityRegistry::common_type*, 8> copied;
+    for (auto [id, storage] : source.storage())
+    {
+        u32 type = storage.info().hash();
+        // TODO: copying meHierarchy and the entityflags_selected tag probably doesnt make sense
+        // for those, we should skip them. Need to add a way to tag some extra metadata on component types
+        meEntityRegistry::common_type* target = dest.registry()->storage(id);
+        if (target && CopyComponent(*target, dest.entity(), storage, source.entity()))
+        {
+            copied.push_back(target);
+            continue;
+        }
+
+        while (copied.size())
+        {
+            copied.pop()->erase(dest.entity());
+        }
+        return false;
+    }
+    return true;
+}
+
+meEntityHandle meEntityClone(meEntityRegistry& registry, meEntityHandle source)
+{
+    meEntityHandle dest(registry, registry.create());
+    if (!meEntityCopyComponents(dest, source))
+    {
+        dest.destroy();
+        return {};
+    }
+    return dest;
+}
+
+meEntityHandle meEntityInstantiate(meEntityRegistry& registry, const meEntity& entityTemplate)
+{
+    MAID templateID = entityTemplate.header.assetHeader;
+    if (!templateID || templateID.GetType() != MAEntity)
+    {
+        return {};
+    }
+    meEntityHandle instance = meEntityClone(registry, entityTemplate.handle);
+    if (instance)
+    {
+        instance.emplace_or_replace<EntityTemplateSource>(templateID);
+    }
+    return instance;
+}
 
 static bool meEntitySerializeComponents(meEntityHandle handle, SerializationContext& ctx)
 {

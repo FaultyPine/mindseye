@@ -21,6 +21,11 @@ struct EntityFlag_Disabled {};
 struct EntityFlag_Hidden {};
 struct EntityFlag_Selected {};
 
+struct MEREFLECT(type) EntityTemplateSource
+{
+    MAID templateID = {};
+};
+
 using meProtectedEntityRegistry = ThreadProtectedResource<meEntityRegistry>;
 
 struct MEREFLECT(type, Serializer = meEntitySerializer, Deserializer = meEntityDeserializer, DeepCopy = meEntityDeepCopy)
@@ -60,6 +65,10 @@ struct meEntityGlobals
 void InitializeEntitySystem(EngineContext* engine);
 void DeinitializeEntitySystem(EngineContext* engine);
 meEntityGlobals& GetEntityGlobals();
+
+MEAPI bool meEntityCopyComponents(meEntityHandle dest, meEntityHandle source);
+MEAPI meEntityHandle meEntityClone(meEntityRegistry& registry, meEntityHandle source);
+MEAPI meEntityHandle meEntityInstantiate(meEntityRegistry& registry, const meEntity& entityTemplate);
 
 bool meEntitySerializer(const meTypeDescriptor&, SerializationContext& ctx);
 bool meEntityDeserializer(const meTypeDescriptor& td, SerializationContext& ctx);
