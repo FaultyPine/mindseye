@@ -162,7 +162,13 @@ static bool ImportGeometry(meMesh& out, meAllocator* allocator, const cgltf_prim
         if (buffer == &out.vertBuffer)
         {
             vertices = attr.data->count;
-            for (u64 j = 0; j < count; j += 3)
+            if (!vertices)
+            {
+                return false;
+            }
+            glm::vec3 first = glm::make_vec3(values);
+            out.meshBounds = BoundingBox(first, first);
+            for (u64 j = 3; j < count; j += 3)
             {
                 glm::vec3 pos = glm::make_vec3(values + j);
                 out.meshBounds.min = glm::min(out.meshBounds.min, pos);
