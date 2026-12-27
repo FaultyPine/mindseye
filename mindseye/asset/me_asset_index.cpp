@@ -213,11 +213,11 @@ void OnFoundAssetFile(
 
 #define ME_ASSET_INDEX_FILE "meAssetIndex.idx"
 
-void meAssetIndexInitialize(EngineContext* engine)
+void meAssetIndex::Init(EngineContext* engine)
 {
 	ME_PROFILE_FUNCTION();
-	engine->assetIndex = MENEW(&engine->engineArena, meAssetIndex);
-	meAssetIndex& assetIndex = meAssetIndexGet();
+	engine->assetIndex = this;
+	meAssetIndex& assetIndex = *this;
 	StringView dataDir = meAssetGetResourceDir();
 	StringView assetIndexFilePath = StringFormatTmp(STRING_FMT STRING_FMT STRING_FMT,
 		STRING_VAARGS(dataDir), STRING_VAARGS(meFsGetDirectorySeperator()), STRING_VAARGS(STRING_LIT(ME_ASSET_INDEX_FILE)));

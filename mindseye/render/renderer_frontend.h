@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/me_system.h"
 #include "scene/me_scene.h"
 #include "scene/me_registry_snapshot.h"
 #include "render/me_shader.h"
@@ -70,6 +71,10 @@ struct RendererFrontend
     virtual bool SupportsRayTracing() const { return false; }
 };
 
-void RendererInitialize(EngineContext* engine);
+struct meRenderSystem : public meSystem
+{
+    void Init(EngineContext* engine);
+};
+
 void RendererTeardown();
 RendererFrontend& RendererGetMain();

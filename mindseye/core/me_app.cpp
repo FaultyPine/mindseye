@@ -258,11 +258,23 @@ static void InitializeEngineConfig(EngineContext* engine)
 	}
 }
 
+struct meProfilerSystem : public meSystem
+{
+    void Init(EngineContext*)
+    {
+        ME_PROFILER_INIT();
+    }
+};
+
 void InitializeEngineSystems(EngineContext* engine)
 {
     meInitMainThreadCommandQueue();
 	InitializeEngineConfig(engine);
-	RendererInitialize(engine);
+    meSystemRegistry& systems = *engine->systemRegistry;
+    meSystemID renderer = systems.Emplace<meRenderSystem, Init<>>();
+    meSystemID assetIndex = systems.Emplace<meAssetIndex, Init<>>();
+    systems.Init(renderer, engine);
+
 	meAssetInitialize(engine);
 	meSceneInitialize(engine);
 	meMaterialInitialize(engine);
@@ -272,14 +284,12 @@ void InitializeEngineSystems(EngineContext* engine)
 	InitializeEntitySystem(engine);
 
 	meAssetInitializeLate(engine);
-	meAssetIndexInitialize(engine);
+    systems.Init(assetIndex, engine);
 
 	meSceneInitializeLate(engine);
 
-	engine->systemRegistry = MENEW(&engine->engineArena, meSystemRegistry, &engine->engineArena);
-	engine->systemRegistry->Emplace<meTransformSystem, Init<>, Tick<>>();
-
-	engine->systemRegistry->Init();
+    meSystemID transform = systems.Emplace<meTransformSystem, Init<>, Tick<>>();
+    systems.Init(transform, engine);
 }
 
 void RunEngineTests(EngineContext* engine)
@@ -308,12 +318,15 @@ void DeinitializeEngineSystems(EngineContext* engine)
 
 void InitializeEngine(s32 argc, char** argv)
 {
-    ME_PROFILER_INIT();
-	meThreadSetName("Engine Main Thread");
     EngineContext* engine = GetEngineCtx();
     engine->isRunning = true;
 
     InitializeAllocatorSystem(engine);
+    engine->systemRegistry = MENEW(&engine->engineArena, meSystemRegistry, &engine->engineArena);
+    meSystemID profiler = engine->systemRegistry->Emplace<meProfilerSystem, Init<OnMainThread>>();
+    engine->systemRegistry->Init(profiler, engine);
+    meThreadSetName("Engine Main Thread");
+
     InitializeCmdLine(argc, argv);
     meCrashHandlerContext crashHandlerContext = {};
     crashHandlerContext.isRunningTests = CMDLINE_HAS(ShouldRunTests);

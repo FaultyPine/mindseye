@@ -13,7 +13,7 @@ bool BoundingBox::Intersects(const BoundingBox& other) const
 }
 
 
-void meTransformSystem::Init()
+void meTransformSystem::Init(EngineContext*)
 {
 
 }

@@ -2,14 +2,14 @@
 #include "scene/me_entity.h"
 
 
-void meSystemRegistry::Init()
+void meSystemRegistry::Init(meSystemID id, EngineContext* engine)
 {
-    for (auto& [systemID, system] : systems)
+    meSystem* system = nullptr;
+    bool found = systems.at(id, system);
+    ME_ASSERT(found);
+    if (found && system->initFn)
     {
-        if (system.initFn)
-        {
-            system.initFn(system.instance);
-        }
+        system->initFn(system->instance, engine);
     }
 }
 

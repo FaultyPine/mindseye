@@ -5,7 +5,7 @@
 
 #include "bgfx_backend/bgfx_backend.h"
 
-void RendererInitialize(EngineContext* engine)
+void meRenderSystem::Init(EngineContext* engine)
 {
     if constexpr (RENDERER_BACKEND == BGFX)
     {

@@ -1,14 +1,17 @@
 #pragma once
 
 #include "asset/me_asset.h"
+#include "core/me_system.h"
 #include "core/containers/me_map.h"
 #include "core/containers/dynarray.h"
 #include "core/containers/me_span.h"
 #include "core/me_thread_protected_resource.h"
 // Main purpose: map MAID to asset path on disk
 
-struct meAssetIndex
+struct meAssetIndex : public meSystem
 {
+    void Init(EngineContext* engine);
+
 	ThreadProtectedResource<meMap<MAID, String>> assetToPathMap = {};
 	ThreadProtectedResource<meMap<String, MAID>> pathToAssetsMap = {};
 	ThreadProtectedResource<meMap<MAID, u32>> serializedUniqueIdentifiers = {};
@@ -41,7 +44,6 @@ void meAssetIndexRegisterRelation(
 meAssetType meAssetFindAssetTypeFromFilepath(
     StringView path);
 
-void meAssetIndexInitialize(EngineContext* engine);
 
 const meAssetIndex& meAssetIndexGetRO();
 meAssetIndex& meAssetIndexGet();
