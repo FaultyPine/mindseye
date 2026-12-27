@@ -59,7 +59,7 @@ struct HybridArray
     T& at(u32 index);
     const T& at(u32 index) const;
     u32 size() const;
-    // sets size to 0 - does not zero out internal memory or do any deallocation
+    // Releases active elements and keeps the backing storage for reuse.
     void clear();
     const T& operator[](u32 i) const
     {

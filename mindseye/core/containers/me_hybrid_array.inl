@@ -1,8 +1,22 @@
 #pragma once
 
 #include "core/me_memory.h"
+#include <type_traits>
 
 MEAPI void LogHybridArrayError(const char* message);
+
+template<typename T>
+static void ResetHybridArrayElements(T* elements, u32 count)
+{
+    if constexpr (!std::is_trivially_destructible_v<T>)
+    {
+        for (u32 i = 0; i < count; ++i)
+        {
+            elements[i].~T();
+            new (elements + i) T{};
+        }
+    }
+}
 
 constexpr u32 FIXEDGROWABLE_GROWTH_FACTOR = 2;
 template <typename T, u32 fixedSize>
@@ -33,6 +47,10 @@ static bool CheckArrayResize(HybridArray<T, fixedSize>& array)
             for (u32 i = 0; i < prevCapacity; ++i)
                 prevElements[i].~T();
             allocator->meFree(prevElements);
+        }
+        else
+        {
+            ResetHybridArrayElements(prevElements, prevCapacity);
         }
         // move elements from prev buffer to new one
         // notably... this will invalidate pointers to these elements. use indices or blocklist if that matters
@@ -159,5 +177,6 @@ u32 HybridArray<T, fixedSize>::size() const
 template <typename T, u32 fixedSize>
 void HybridArray<T, fixedSize>::clear()
 {
+    ResetHybridArrayElements(elements, internalSize);
     internalSize = 0;
 }
