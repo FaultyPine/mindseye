@@ -76,6 +76,17 @@ static InspectorWindow* FindInspectorForAsset(EditorContext& editor, MAID assetI
     return nullptr;
 }
 
+static void SetEntitySelected(const meTypedAsset<MAEntity>& asset, bool selected)
+{
+    ScopedAssetLockW<meEntity> entity(asset);
+    if (!entity)
+    {
+        return;
+    }
+    auto registry = entity->owner->access();
+    meEditorOnEntitySelect(entity->handle, selected);
+}
+
 static void HandlePickEntity(const meCmdPickEntity& cmd)
 {
 	EngineContext* engine = GetEngineCtx();
@@ -92,13 +103,13 @@ static void HandlePickEntity(const meCmdPickEntity& cmd)
 
     if (editor.editorSelectedObj != hit.entity)
     {
-        if (editor.editorSelectedObj.isLoaded())
+        if (editor.editorSelectedObj.id || editor.editorSelectedObj.runtimeHandle)
         {
-            meEditorOnEntitySelect(editor.editorSelectedObj, false);
+            SetEntitySelected(editor.editorSelectedObj, false);
         }
         if (hit)
         {
-            meEditorOnEntitySelect(hit.entity, true);
+            SetEntitySelected(hit.entity, true);
         }
 	}
 	editor.editorSelectedObj = hit.entity;

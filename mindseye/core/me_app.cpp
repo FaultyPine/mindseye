@@ -294,8 +294,8 @@ void DeinitializeEngineSystems(EngineContext* engine)
     LOG_INFO(App, "Deinitializing Engine Systems...");
     meAssetTeardown(engine);
     engine->renderer->Teardown(engine);
-    DeinitializeEntitySystem(engine);
     meShutdownMainThreadCommandQueue();
+    DeinitializeEntitySystem(engine);
     ArenaFreeAll(&engine->gameArena);
     ArenaFreeAll(&engine->engineSceneAllocator);
     ArenaFreeAll(&engine->engineFrameAllocator);

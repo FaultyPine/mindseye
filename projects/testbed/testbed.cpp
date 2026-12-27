@@ -21,13 +21,14 @@ meMeshID MakeMesh(void (*generate)(meMeshID, u32, meMaterialID),
 void Add(meScene& scene, StringView name, meMeshID mesh,
     glm::vec3 position, glm::vec3 scale, float tilt = 0)
 {
-    auto asset = meEntityCreateBlankInstance(name);
-    meEntity& entity = meEntityGet(asset.runtimeHandle);
-    entity.mesh = meTypedAsset<MAMesh>(mesh);
+    meTypedAsset<MAEntity> asset = meAssetCreateNewAsset(MAEntity, meResourceType_InstanceAsset);
+    meEntity& entity = *(meEntity*)asset.runtimeContent.get();
+    auto registry = entity.owner->access();
+    entity.handle.emplace<EntityName>(String(name));
+    entity.handle.emplace<meTypedAsset<MAMesh>>(mesh);
     glm::quat rotation = glm::angleAxis(glm::radians(tilt), glm::vec3(0, 0, 1));
-    entity.transform = meTransform(position, scale, rotation);
-    BoundingBox bounds = meMeshPoolGet().Get(mesh).meshBounds;
-    entity.authoritativeBoundsOS = bounds;
+    entity.handle.emplace<meTransform>(position, scale, rotation);
+    entity.handle.emplace<BoundingBox>(meMeshPoolGet().Get(mesh).meshBounds);
     DynArrayPush(scene.entities, asset);
 }
 

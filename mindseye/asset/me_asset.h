@@ -152,7 +152,7 @@ inline StringView meAssetGetAssetHeaderFieldName()
 // storing both the "load-time" and "usage-time" information, this is meant to be
 // both serialized, and also used for loading at runtime. This is what will be in the fields
 // of asset definitions. I.E. when a "scene" asset references a "mesh" asset, use this structure
-struct MEREFLECT(type, Serializer="meAssetSerializerFn", Deserializer="meAssetDeserializerFn", Equals="meAssetEqualsFn")
+struct MEREFLECT(type, Serializer = meAssetSerializerFn, Deserializer = meAssetDeserializerFn, Equals = meAssetEqualsFn)
 meAsset
 {
     // refers to a template asset on disk

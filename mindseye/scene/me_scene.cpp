@@ -18,7 +18,7 @@
 #include "core/me_log.h"
 #include "core/me_serialize.h"
 #include "scene/me_entity.h"
-#include "render/me_mesh.h"
+#include "scene/me_transform.h"
 #include "platform/me_os.h"
 
 ME_DEFINE_LOG_CATEGORY(Scene);
@@ -107,13 +107,28 @@ meSceneRaycastHit meSceneRaycast(meScene& scene, const meRay& ray)
 	{
 		meTypedAsset<MAEntity>& entRef = entities[i];
 		ScopedAssetLockR<meEntity> entData(entRef);
-		if (!entData || meEntityIsFlag(*entData, EntityFlags_HIDDEN) || meEntityIsFlag(*entData, EntityFlags_DISABLED))
-			continue;
-
-        ScopedAssetLockR<meMesh> mesh(entData->mesh);
-        const BoundingBox& bounds = mesh->meshBounds;
+		if (!entData)
+        {
+            continue;
+        }
+        BoundingBox bounds;
+        glm::mat4 worldFromModel;
+        {
+            auto registry = entData->owner->access();
+            meEntityHandle handle = entData->handle;
+            if (handle.any_of<EntityFlag_Hidden, EntityFlag_Disabled>())
+            {
+                continue;
+            }
+            if (!handle.all_of<BoundingBox, meTransform>())
+            {
+                continue;
+            }
+            bounds = handle.get<BoundingBox>();
+            worldFromModel = handle.get<meTransform>().ToWorldFromModelMatrix();
+        }
         // transform the ray into model space and test against the model-space bounds, which handles rotations nicely
-        glm::mat4 toModelFromWorld = glm::inverse(entData->transform.ToWorldFromModelMatrix());
+        glm::mat4 toModelFromWorld = glm::inverse(worldFromModel);
         glm::vec3 modelSpaceRayOrigin = glm::vec3(toModelFromWorld * glm::vec4(ray.origin, 1.0f));
         glm::vec3 modelSpaceRayDirection = glm::vec3(toModelFromWorld * glm::vec4(ray.direction, 0.0f));
         meRay modelSpaceRay = meRay{.origin = modelSpaceRayOrigin, .direction = modelSpaceRayDirection};
@@ -162,29 +177,6 @@ struct meSceneAssetLoader : public meAssetLoader
 		}
 		LOG_ERROR(Scene, "Failed to import scene because the file being imported doesn't have a known gltf extension (.gltf, .glb)");
         return false;
-    }
-
-    bool meAssetInitializeRuntime(meAsset& asset) override
-    {
-        meScene& scene = *(meScene*)asset.runtimeContent.get();
-        for (DynArray_Foreach(scene.entities, i))
-        {
-            meResource entityHandle = scene.entities[i].runtimeHandle;
-            if (!entityHandle)
-            {
-                continue; // MAID references are loaded through the asset system.
-            }
-            meEntity& entity = meEntityGetPool().Get(entityHandle);
-            if (entity.mesh.runtimeHandle)
-            {
-                entity.mesh.runtimeContent = meMeshPoolGet().GetShared(entity.mesh.runtimeHandle);
-            }
-            if (entity.mesh.runtimeHandle && !meAssetSystemGet().assetLoaders[MAMesh]->meAssetInitializeRuntime(entity.mesh))
-            {
-                return false;
-            }
-        }
-        return true;
     }
 
 	static void RegisterAssetLoader(meEventPayload payload)

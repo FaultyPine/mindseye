@@ -2,6 +2,7 @@
 
 #include "core/me_defines.h"
 #include "asset/me_asset.h"
+#include "core/me_thread_protected_resource.h"
 #include "entt/entity/fwd.hpp"
 
 #define ENTT_USE_ATOMIC
@@ -12,36 +13,49 @@
 using meEntityHandle = entt::basic_handle<entt::registry>;
 using meEntityRegistry = entt::registry;
 
-// BOOKMARK: switch these to tag components
-// typedef u32 EntityFlags;
-// enum EntityFlags_
-// {
-// 	EntityFlags_Invalid = 1,
-//     EntityFlags_DISABLED,
-// 	EntityFlags_HIDDEN,
-//     EntityFlags_Selected,
+struct MEREFLECT(type) EntityName : public String
+{
+};
 
-//     EntityFlags_NUM_ENTITY_FLAGS,
-// };
-// STATIC_ASSERT(EntityFlags_NUM_ENTITY_FLAGS < 32);
+struct EntityFlag_Disabled {};
+struct EntityFlag_Hidden {};
+struct EntityFlag_Selected {};
 
-typedef meResource EntityRef;
+using meProtectedEntityRegistry = ThreadProtectedResource<meEntityRegistry>;
+
+struct MEREFLECT(type, Serializer = meEntitySerializer, Deserializer = meEntityDeserializer, DeepCopy = meEntityDeepCopy)
+meEntity : public meBaseAsset
+{
+    meEntity() = default;
+    meEntity(const meEntity&) = delete;
+    meEntity& operator=(const meEntity&) = delete;
+    ~meEntity();
+
+    // TODO: when we switch to meEntity exclusively representing template assets, we can remove this field
+    MEREFLECT(exclude) meProtectedEntityRegistry* owner = nullptr;
+    MEREFLECT(exclude) meEntityHandle handle = {};
+};
+
+struct meEntityGlobals;
+
+struct meEntityPool : public meResourcePool<meEntity>
+{
+    meEntityPool(meAllocator* allocator, meEntityGlobals& globals);
+    meResource Create(meResourceCreateParams params) override;
+    meSharedPtr<void> GetShared(meResource resource) const override;
+    void Destroy(meResource resource) override;
+
+    meProtectedEntityRegistry& RegistryFor(meResourceType type) const;
+    meEntityGlobals& globals;
+};
 
 struct meEntityGlobals
 {
-    meEntityRegistry registry;
+    meProtectedEntityRegistry templateRegistry;
+    meEntityPool* entityPool = nullptr;
+    // TODO: entities live in globals for now but they'll be owned by the scene in the future
+    meProtectedEntityRegistry liveRegistry;
 };
-
-struct MEREFLECT(type, Serializer = meEntitySerializer, Deserializer = meEntityDeserializer)
-meEntity : public meBaseAsset
-{
-    using meBaseAsset::meBaseAsset;
-
-    MEREFLECT(exclude) meEntityHandle handle = {};
-
-    operator meEntityHandle() { return handle; }
-};
-
 
 void InitializeEntitySystem(EngineContext* engine);
 void DeinitializeEntitySystem(EngineContext* engine);

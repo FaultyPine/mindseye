@@ -387,26 +387,31 @@ struct GltfImport
             {
                 return false;
             }
-            meEntity& entity = engine.entityPool->Get(asset);
-            entity.name = StringFromCString(node.name ? node.name : "Entity");
-            entity.transform = meTransform(glm::make_mat4(world));
+            meEntity& entity = *(meEntity*)asset.runtimeContent.get();
+            {
+                auto registry = entity.owner->access();
+                entity.handle.emplace<meTransform>(glm::make_mat4(world));
+                entity.handle.emplace<EntityName>(StringFromCString(node.name ? node.name : "Entity"));
+            }
             if (node.mesh)
             {
                 cgltf_primitive& prim = node.mesh->primitives[i];
-                meAsset& mesh = meshes[&prim];
-                if (!mesh.isValid())
+                meAsset& meshAsset = meshes[&prim];
+                if (!meshAsset.isValid())
                 {
-                    if (!Create(mesh, MAMesh))
+                    if (!Create(meshAsset, MAMesh))
                     {
                         return false;
                     }
-                    if (!Mesh(mesh, *node.mesh, prim))
+                    if (!Mesh(meshAsset, *node.mesh, prim))
                     {
                         return false;
                     }
                 }
-                entity.mesh = mesh;
-                entity.authoritativeBoundsOS = engine.meshSystem->Get(mesh).meshBounds;
+                meMesh& mesh = engine.meshSystem->Get(meshAsset);
+                auto registry = entity.owner->access();
+                entity.handle.emplace<meTypedAsset<MAMesh>>(meshAsset.id);
+                entity.handle.emplace<BoundingBox>(mesh.meshBounds);
             }
             DynArrayPush(scene.entities, meTypedAsset<MAEntity>(asset.id));
         }

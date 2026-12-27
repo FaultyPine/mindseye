@@ -517,11 +517,14 @@ void meEditorTick(EngineContext* engine)
 	}
 }
 
-void meEditorOnEntitySelect(EntityRef entityRef, bool isSelected)
+void meEditorOnEntitySelect(meEntityHandle entity, bool isSelected)
 {
-    meEntity& entity = meEntityGet(entityRef);
-    SET_BIT(entity.flags, EntityFlags_Selected, true);
-    ScopedAssetLockW<meMesh> mesh(entity.mesh);
-    ScopedAssetLockW<meMaterial> material(mesh->material);
-    material->editorData.x = isSelected ? 1.0 : 0.0;
+    if (isSelected)
+    {
+        entity.emplace_or_replace<EntityFlag_Selected>();
+    }
+    else
+    {
+        entity.remove<EntityFlag_Selected>();
+    }
 }

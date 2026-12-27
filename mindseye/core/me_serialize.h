@@ -32,6 +32,7 @@ meSerializeResult SerializeBlocking(SerializationContext& ctx);
 
 bool SerializeToFileBlocking(StringView path, meSpan source, meTypeDescriptor* type);
 
+// deserialization funcs expect a constructed destination object
 void DeserializeBlocking(SerializationContext& ctx);
 
 void DeserializeFromFileBlocking(

@@ -485,11 +485,29 @@ void* BgfxRendererBackend::RenderScene(RenderInput* input)
 	{
 		const meTypedAsset<MAEntity>& entityRef = input->scene.entities[i];
 		ScopedAssetLockR<meEntity> entity(entityRef);
-		if (!entity || meEntityIsFlag(*entity, EntityFlags_HIDDEN))
+		if (!entity)
 		{
 			continue;
 		}
-		ScopedAssetLockR<meMesh> mesh(entity->mesh);
+		meTypedAsset<MAMesh> meshRef;
+		glm::mat4 worldFromModel;
+		bool selected;
+		{
+			auto registry = entity->owner->access();
+			meEntityHandle handle = entity->handle;
+			if (handle.all_of<EntityFlag_Hidden>())
+			{
+				continue;
+			}
+			if (!handle.all_of<meTypedAsset<MAMesh>, meTransform>())
+			{
+				continue;
+			}
+			meshRef = handle.get<meTypedAsset<MAMesh>>();
+			selected = handle.all_of<EntityFlag_Selected>();
+			worldFromModel = handle.get<meTransform>().ToWorldFromModelMatrix();
+		}
+		ScopedAssetLockR<meMesh> mesh(meshRef);
 		if (mesh && mesh->IsLoaded())
 		{
 			ScopedAssetLockW<meMaterial> material(mesh->material);
@@ -505,17 +523,22 @@ void* BgfxRendererBackend::RenderScene(RenderInput* input)
 			{
 				continue;
 			}
+            float previousSelection = material->editorData.x;
+            material->editorData.x = selected ? 1.0f : 0.0f;
             for (DynArray_Foreach(shader->uniformHandles, uniformIdx))
             {
                 meShaderUniform& uniform = shader->uniformHandles[uniformIdx];
-                if (!uniform.RefreshInternalUniformData(*material)) continue;
+                if (!uniform.RefreshInternalUniformData(*material))
+                {
+                    continue;
+                }
                 bgfx::setUniform(bgfx::UniformHandle(uniform.handle), uniform.uniformData);
             }
+            material->editorData.x = previousSelection;
 
 			bgfx::ProgramHandle program = bgfx::ProgramHandle(shader->program);
 			//renderScreenSpaceQuad(proj, 0, program, 0, 0, 256, 256, bgfxDiffuseTex);
 
-			glm::mat4 worldFromModel = entity->transform.ToWorldFromModelMatrix();
 			bgfx::setTransform(&worldFromModel[0]);
 
 			bgfx::setVertexBuffer(0, bgfx::VertexBufferHandle { static_cast<u16>(mesh->vertBuffer.bufferHandle) });

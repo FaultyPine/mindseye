@@ -334,11 +334,6 @@ static void DeserializeChunkedBlocking(SerializationContext& ctx)
 		}
 	}
 
-	if (typeDesc.setToDefaultsFn)
-	{
-		typeDesc.ConstructDefault(ctx.dest.data);
-	}
-
 	u64 size = 0;
 	u64 payloadSize = 0;
 	bool read = ChunkBinary(ctx, meChunker::Pass::Read, ctx.source, size, payloadSize);

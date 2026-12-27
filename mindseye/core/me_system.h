@@ -109,14 +109,14 @@ void CollectDependencies(meSystemDependencies& outDeps, meAllocator* allocator)
         outDeps.deps = DynArrayCreate<meSystemID>(allocator);
         outDeps.isWritableDep = DynArrayCreate<bool>(allocator);
     }
-    auto& registry = GetEngineCtx()->entityGlobals->registry;
+    auto registry = GetEngineCtx()->entityGlobals->liveRegistry.access();
     // fold expressions are weird, i'll never remember this syntax....
     ([&]<typename T>{
         using RawType = std::remove_const_t<T>;
         DynArrayPush(outDeps.deps, TypeHash<RawType>());
         DynArrayPush(outDeps.isWritableDep, !std::is_const_v<T>);
         // prewarm the component storage for these component types
-        registry.template storage<RawType>();
+        registry->storage<RawType>();
     }.template operator()<Dependencies>(), ...);
 }
 
