@@ -269,7 +269,7 @@ static void DrawAssetInspector(EditorContext& editor, InspectorWindow& inspector
 
 	if (asset.IsTemplateAsset() && ImGui::Button(ICON_FA_DIAGRAM_PROJECT " Open in Asset Editor"))
 	{
-		meAssetEditorOpen(editor.assetEditor, editor.editorSelectedObj.id ? editor.editorSelectedObj : inspector.currentAsset);
+		meAssetEditorOpen(editor.assetEditor, inspector.currentAsset);
 	}
 
 	ImGui::Spacing();

@@ -13,27 +13,29 @@
 
 typedef meResource meSceneID;
 
-struct MEREFLECT(type, Description="Scene Description")
+struct MEREFLECT(type, Description="Scene Description", DeepCopy = meSceneDeepCopy)
 meScene : public meBaseAsset
 {
-    using meBaseAsset::meBaseAsset;
+    meScene();
 
 	meCamera mainCamera = {};
 
 	DynArray<meTypedAsset<MAEntity>> entities = {};
+
+	MEREFLECT(exclude) meProtectedEntityRegistry registry;
 
     void Destroy();
 };
 
 struct meSceneRaycastHit
 {
-	meTypedAsset<MAEntity> entity = {};
+	meEntityHandle entity = {};
 	f32 distance = 0.0f;
 	glm::vec3 point = glm::vec3(0);
-	explicit operator bool() const { return entity != ME_RESOURCE_INVALID; }
+	explicit operator bool() const { return static_cast<bool>(entity); }
 };
 
-MEAPI meSceneRaycastHit meSceneRaycast(meScene& scene, const meRay& ray);
+MEAPI meSceneRaycastHit meSceneRaycast(meEntityRegistry& registry, const meRay& ray);
 
 struct meSceneManager
 {
@@ -43,7 +45,6 @@ struct meSceneManager
 	// -------- engine internal --------------------------
 	void UnloadCurrentScene();
 	void Tick(EngineContext* ctx);
-	void CopyToRenderInput(meScene& outScene, meAllocator* frameAllocator);
 
 	meAsset rootScene = {};
 
@@ -76,4 +77,3 @@ meScenePool& meScenePoolGet();
 
 void meSceneInitialize(EngineContext* ctx);
 void meSceneInitializeLate(EngineContext* engine);
-

@@ -1,6 +1,7 @@
 
 #include "me_entity.h"
 #include "me_transform.h"
+#include "me_scene.h"
 #include "core/me_app.h"
 #include "core/me_defines.h"
 #include "core/me_log.h"
@@ -26,40 +27,49 @@ meEntityPool::meEntityPool(meAllocator* allocator, meEntityGlobals& entityGlobal
 {
 }
 
-meProtectedEntityRegistry& meEntityPool::RegistryFor(meResourceType type) const
+static thread_local meProtectedEntityRegistry* currentRegistry = nullptr;
+
+meProtectedEntityRegistry& meGetCurrentRegistry()
 {
-    return type == meResourceType_InstanceAsset ? globals.liveRegistry : globals.templateRegistry;
+    if (currentRegistry)
+    {
+        return *currentRegistry;
+    }
+    return GetEngineCtx()->sceneSystem->CurrentScene().registry;
+}
+
+void meSetCurrentRegistry(meProtectedEntityRegistry* registry)
+{
+    currentRegistry = registry;
 }
 
 meResource meEntityPool::Create(meResourceCreateParams params)
 {
-    meProtectedEntityRegistry& owner = RegistryFor(params.resourceType);
-    auto registry = owner.access();
+    auto registry = globals.templateRegistry.access();
     meResource resource = meResourcePool<meEntity>::Create(params);
     meEntity& entity = Get(resource);
-    entity.owner = &owner;
     entity.handle = meEntityHandle(*registry, registry->create());
     return resource;
 }
 
 meSharedPtr<void> meEntityPool::GetShared(meResource resource) const
 {
-    auto registry = RegistryFor(resource.type).access();
+    auto registry = globals.templateRegistry.access();
     return meResourcePool<meEntity>::GetShared(resource);
 }
 
 void meEntityPool::Destroy(meResource resource)
 {
-    auto registry = RegistryFor(resource.type).access();
+    auto registry = globals.templateRegistry.access();
     meResourcePool<meEntity>::Destroy(resource);
 }
 
 meEntity::~meEntity()
 {
     DynArrayDestroy(header.dependencies);
-    if (owner)
+    if (handle.registry())
     {
-        auto registry = owner->access();
+        auto registry = GetEntityGlobals().templateRegistry.access();
         if (handle)
         {
             handle.destroy();
@@ -79,19 +89,28 @@ void InitializeEntitySystem(EngineContext* ctx)
     meEntityGlobals& globals = *ctx->entityGlobals;
     // Instantiate the mesh reference descriptor so reflection registers its type hash.
     UNUSED(&TD_METYPEDASSET<MAMesh>);
-    for (meProtectedEntityRegistry* owner : { &globals.templateRegistry, &globals.liveRegistry })
-    {
-        auto registry = owner->access();
-        registry->storage<meTransform>();
-        registry->storage<EntityName>();
-        registry->storage<BoundingBox>();
-        registry->storage<meTypedAsset<MAMesh>>();
-        registry->storage<EntityTemplateSource>();
-        registry->storage<EntityFlag_Disabled>();
-        registry->storage<EntityFlag_Hidden>();
-    }
-
+    auto registry = globals.templateRegistry.access();
+    mePrewarmRegistry(*registry);
     globals.entityPool = MENEW(allocator, meEntityPool, allocator, globals);
+}
+
+void mePrewarmRegistry(meEntityRegistry& registry)
+{
+   	meTypeDescriptorRegistry& typeDescRegistry = meTypeDescriptorGetRegistry();
+    for (auto& [hash, typeDesc] : typeDescRegistry)
+    {
+        // TODO: add registry prewarm functions to type descriptors so we can prewarm them by
+        // tagging component types as MEREFLECT(component) which automatically does it here
+    }
+    registry.storage<meTransform>();
+    registry.storage<EntityName>();
+    registry.storage<BoundingBox>();
+    registry.storage<meTypedAsset<MAMesh>>();
+    registry.storage<EntityTemplateSource>();
+    registry.storage<EntityFlag_Disabled>();
+    registry.storage<EntityFlag_Hidden>();
+    registry.storage<EntityFlag_Selected>();
+    registry.storage<meHierarchy>();
 }
 
 void DeinitializeEntitySystem(EngineContext* ctx)
@@ -135,7 +154,6 @@ bool meEntityCopyComponents(meEntityHandle dest, meEntityHandle source)
     HybridArray<meEntityRegistry::common_type*, 8> copied;
     for (auto [id, storage] : source.storage())
     {
-        u32 type = storage.info().hash();
         // TODO: copying meHierarchy and the entityflags_selected tag probably doesnt make sense
         // for those, we should skip them. Need to add a way to tag some extra metadata on component types
         meEntityRegistry::common_type* target = dest.registry()->storage(id);
@@ -247,11 +265,11 @@ static bool meEntityDeserializeComponents(meEntityHandle handle, SerializationCo
 bool meEntitySerializer(const meTypeDescriptor&, SerializationContext& ctx)
 {
     meEntity& entity = *(meEntity*)ctx.source.data;
-    if (!entity.owner)
+    auto registry = GetEntityGlobals().templateRegistry.access();
+    if (!entity.handle)
     {
         return false;
     }
-    auto registry = entity.owner->access();
     if (!ChunkWithTypeDescriptor(TD_MESERIALIZEDHEADER, *ctx.chunker, &entity.header,
         ctx.allocator, ctx.parentType, ctx.outResult, ctx.rootContext))
     {
@@ -263,11 +281,7 @@ bool meEntitySerializer(const meTypeDescriptor&, SerializationContext& ctx)
 bool meEntityDeserializer(const meTypeDescriptor&, SerializationContext& ctx)
 {
     meEntity& entity = *(meEntity*)ctx.dest.data;
-    if (!entity.owner)
-    {
-        return false;
-    }
-    auto registry = entity.owner->access();
+    auto registry = GetEntityGlobals().templateRegistry.access();
     if (!entity.handle)
     {
         return false;

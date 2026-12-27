@@ -109,7 +109,7 @@ void CollectDependencies(meSystemDependencies& outDeps, meAllocator* allocator)
         outDeps.deps = DynArrayCreate<meSystemID>(allocator);
         outDeps.isWritableDep = DynArrayCreate<bool>(allocator);
     }
-    auto registry = GetEngineCtx()->entityGlobals->liveRegistry.access();
+    auto registry = meGetCurrentRegistry().access();
     // fold expressions are weird, i'll never remember this syntax....
     ([&]<typename T>{
         using RawType = std::remove_const_t<T>;

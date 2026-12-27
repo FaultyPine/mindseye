@@ -38,9 +38,7 @@ void meTypeDescriptor::ConstructDefault(void* data) const
 	}
 }
 
-typedef meMap<u64, meTypeDescriptor*> meTypeDescriptorRegistry;
-
-static meTypeDescriptorRegistry& meTypeDescriptorGetRegistry()
+meTypeDescriptorRegistry& meTypeDescriptorGetRegistry()
 {
 	static meTypeDescriptorRegistry* registry = MENEW(GetDefaultAllocator(), meTypeDescriptorRegistry);
 	return *registry;

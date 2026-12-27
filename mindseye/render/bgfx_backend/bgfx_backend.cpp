@@ -474,40 +474,20 @@ void* BgfxRendererBackend::RenderScene(RenderInput* input)
 
 
 	// TODO: editor toggle?
-    //const meCamera& cam = input->scene.mainCamera;
 	const meCamera& cam = input->editorCtx.editorCamera;
 
     glm::mat4 projectionFromView = cam.GetProjectionFromViewMatrix();
     glm::mat4 viewFromWorld = cam.GetViewFromWorldMatrix();
 	bgfx::setViewTransform(0, glm::value_ptr(viewFromWorld), glm::value_ptr(projectionFromView));
 
-	for (DynArray_Foreach(input->scene.entities, i))
-	{
-		const meTypedAsset<MAEntity>& entityRef = input->scene.entities[i];
-		ScopedAssetLockR<meEntity> entity(entityRef);
-		if (!entity)
-		{
-			continue;
-		}
-		meTypedAsset<MAMesh> meshRef;
-		glm::mat4 worldFromModel;
-		bool selected;
-		{
-			auto registry = entity->owner->access();
-			meEntityHandle handle = entity->handle;
-			if (handle.all_of<EntityFlag_Hidden>())
-			{
-				continue;
-			}
-			if (!handle.all_of<meTypedAsset<MAMesh>, meTransform>())
-			{
-				continue;
-			}
-			meshRef = handle.get<meTypedAsset<MAMesh>>();
-			selected = handle.all_of<EntityFlag_Selected>();
-			worldFromModel = handle.get<meTransform>().ToWorldFromModelMatrix();
-		}
-		ScopedAssetLockR<meMesh> mesh(meshRef);
+    auto renderRegistry = meGetCurrentRegistry().access();
+    meRegistrySnapshotRestore(*renderRegistry, input->snapshot);
+    entt::view<RenderRequired> renderables = entt::as_view{*renderRegistry};
+    for (auto [entity, transform, meshRef] : renderables.each())
+    {
+        glm::mat4 worldFromModel = transform.ToWorldFromModelMatrix();
+        bool selected = renderRegistry->all_of<EntityFlag_Selected>(entity);
+        ScopedAssetLockR<meMesh> mesh(meshRef);
 		if (mesh && mesh->IsLoaded())
 		{
 			ScopedAssetLockW<meMaterial> material(mesh->material);

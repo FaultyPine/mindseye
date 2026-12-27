@@ -4,6 +4,7 @@
 #include "core/me_core.h"
 #include "core/me_memory.h"
 #include "core/me_string.h"
+#include "core/containers/me_map.h"
 
 #include <type_traits>
 struct meTypeDescriptor;
@@ -207,6 +208,10 @@ struct meStaticTypeDescriptorRegistrar
 
 #define ME_REGISTER_STATIC_TYPE_DESCRIPTOR(type, typeDesc) \
 	static meStaticTypeDescriptorRegistrar<type> ME_STATIC_TYPE_DESCRIPTOR_REGISTRAR_NAME(typeDesc)
+
+
+typedef meMap<u64, meTypeDescriptor*> meTypeDescriptorRegistry;
+meTypeDescriptorRegistry& meTypeDescriptorGetRegistry();
 
 struct meTypeDescriptorMember
 {

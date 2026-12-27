@@ -389,7 +389,7 @@ struct GltfImport
             }
             meEntity& entity = *(meEntity*)asset.runtimeContent.get();
             {
-                auto registry = entity.owner->access();
+                auto registry = meGetCurrentRegistry().access();
                 entity.handle.emplace<meTransform>(glm::make_mat4(world));
                 entity.handle.emplace<EntityName>(StringFromCString(node.name ? node.name : "Entity"));
             }
@@ -409,7 +409,7 @@ struct GltfImport
                     }
                 }
                 meMesh& mesh = engine.meshSystem->Get(meshAsset);
-                auto registry = entity.owner->access();
+                auto registry = meGetCurrentRegistry().access();
                 entity.handle.emplace<meTypedAsset<MAMesh>>(meshAsset.id);
                 entity.handle.emplace<BoundingBox>(mesh.meshBounds);
             }
@@ -484,7 +484,7 @@ static bool ImportGltf(EngineContext& engine, OSFileReference& file, meAssetType
         {
             return false;
         }
-        meScene& scene = engine.scenePool->Get(out);
+        meScene& scene = *(meScene*)out.runtimeContent.get();
         for (u64 i = 0; i < source->nodes_count; ++i)
         {
             if (!import.Node(scene, *source->nodes[i]))
@@ -504,5 +504,9 @@ bool meAssetImportGltfMesh(OSFileReference& file)
 
 bool meAssetImportGltfScene(OSFileReference& file)
 {
-    return ImportGltf(*GetEngineCtx(), file, MAScene);
+    EngineContext& engine = *GetEngineCtx();
+    meSetCurrentRegistry(&engine.entityGlobals->templateRegistry);
+    bool imported = ImportGltf(engine, file, MAScene);
+    meSetCurrentRegistry(nullptr);
+    return imported;
 }

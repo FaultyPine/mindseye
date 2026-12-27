@@ -14,14 +14,20 @@
 #include "core/thread/me_task.h"
 #include "asset/me_asset_import_gltf.h"
 #include "asset/me_asset_index.h"
-#include "core/me_scope_exit.h"
 #include "core/me_log.h"
-#include "core/me_serialize.h"
+#include "core/me_command.h"
+#include "editor/me_editor.h"
 #include "scene/me_entity.h"
 #include "scene/me_transform.h"
 #include "platform/me_os.h"
 
 ME_DEFINE_LOG_CATEGORY(Scene);
+
+meScene::meScene()
+{
+    auto access = registry.access();
+    mePrewarmRegistry(*access);
+}
 
 void meSceneInitialize(EngineContext* engine)
 {
@@ -33,7 +39,6 @@ void meSceneInitializeLate(EngineContext* engine)
 {
 	// start with a "blank" new scene
 	engine->sceneSystem->rootScene = meAssetCreateNewAsset(MAScene, meResourceType_InstanceAsset);
-	// CLEANUP: we're "leaking" this first blank scene, but who cares
 }
 
 meScenePool& meScenePoolGet()
@@ -51,6 +56,10 @@ void meSceneManager::UnloadCurrentScene()
 	ME_PROFILE_FUNCTION();
     EngineContext* ctx = GetEngineCtx();
 
+    if (ctx->editor)
+    {
+        ctx->editor->editorSelectedObj = {};
+    }
     if (rootScene.isLoaded())
     {
         meAssetUnloadBlocking(SPAN_FROM_TYPED_SINGLE(rootScene));
@@ -70,63 +79,38 @@ void meSceneManager::ChangeCurrentSceneAsync(StringView filename)
         LOG_WARN(Scene, "Failed to change scene. Scene file {} doesn't map to a valid scene asset", LogSV(filename));
         return;
     }
-	UnloadCurrentScene();
-	meAssetRequestLoadTemplate(&sceneIdent, 1, [](const meAsset& sceneAsset)
+    if (rootScene.id == sceneIdent)
     {
-        ME_PROFILE_FUNCTION();
-        if (meAsset* asset = meAssetTryGetTemplate(sceneAsset.id))
+        return;
+    }
+    meAssetRequestLoadTemplate(&sceneIdent, 1, [](const meAsset& loaded)
+    {
+        meExternalCommand command = {};
+        command.type = meExternalCommandType_MainThreadCmd;
+        command.mainThreadCmd.fn = [loaded]()
         {
-            GetEngineCtx()->sceneSystem->rootScene = *asset;
-            meEventPayload payload = {asset};
-            GetEngineCtx()->userApp.ActiveCallbacks().onSceneLoaded(payload);
-        }
+            EngineContext* engine = GetEngineCtx();
+            meSceneManager& manager = *engine->sceneSystem;
+            manager.UnloadCurrentScene();
+            manager.rootScene = loaded;
+            meEventPayload payload = {&manager.rootScene};
+            engine->userApp.ActiveCallbacks().onSceneLoaded(payload);
+        };
+        meSendExternalCommand(command);
     });
 }
 
-void meSceneManager::CopyToRenderInput(meScene& outScene, meAllocator* frameAllocator)
-{
-	// copy the "current"? scene to the given scene for the renderer to use as its readonly copy. This will become complex later...
-    ME_ASSERT(frameAllocator);
-    SerializationContext copyCtx = {};
-    copyCtx.source = SPAN_FROM(CurrentScene());
-    copyCtx.dest = meSpan(&outScene, sizeof(outScene));
-    copyCtx.allocator = frameAllocator;
-    bool copied = meTypeDescriptorDeepCopy(TD_MESCENE, copyCtx);
-    ME_ASSERT(copied);
-}
-
 // TODO: BVH
-meSceneRaycastHit meSceneRaycast(meScene& scene, const meRay& ray)
+meSceneRaycastHit meSceneRaycast(meEntityRegistry& registry, const meRay& ray)
 {
     ME_PROFILE_FUNCTION();
 	meSceneRaycastHit result = {};
 	f32 closestT = FLT_MAX;
 
-	DynArray<meTypedAsset<MAEntity>>& entities = scene.entities;
-	for (DynArray_Foreach(entities, i))
-	{
-		meTypedAsset<MAEntity>& entRef = entities[i];
-		ScopedAssetLockR<meEntity> entData(entRef);
-		if (!entData)
-        {
-            continue;
-        }
-        BoundingBox bounds;
-        glm::mat4 worldFromModel;
-        {
-            auto registry = entData->owner->access();
-            meEntityHandle handle = entData->handle;
-            if (handle.any_of<EntityFlag_Hidden, EntityFlag_Disabled>())
-            {
-                continue;
-            }
-            if (!handle.all_of<BoundingBox, meTransform>())
-            {
-                continue;
-            }
-            bounds = handle.get<BoundingBox>();
-            worldFromModel = handle.get<meTransform>().ToWorldFromModelMatrix();
-        }
+    auto pickable = registry.view<meTransform, BoundingBox>(entt::exclude<EntityFlag_Hidden, EntityFlag_Disabled>);
+    for (auto [entity, transform, bounds] : pickable.each())
+    {
+        glm::mat4 worldFromModel = transform.ToWorldFromModelMatrix();
         // transform the ray into model space and test against the model-space bounds, which handles rotations nicely
         glm::mat4 toModelFromWorld = glm::inverse(worldFromModel);
         glm::vec3 modelSpaceRayOrigin = glm::vec3(toModelFromWorld * glm::vec4(ray.origin, 1.0f));
@@ -139,7 +123,7 @@ meSceneRaycastHit meSceneRaycast(meScene& scene, const meRay& ray)
 			if (t < closestT)
 			{
 				closestT = t;
-				result.entity = entities[i];
+				result.entity = meEntityHandle(registry, entity);
 				result.distance = t;
 				result.point = ray.origin + ray.direction * t;
 			}
@@ -152,14 +136,17 @@ meSceneRaycastHit meSceneRaycast(meScene& scene, const meRay& ray)
 void meScene::Destroy()
 {
     DynArrayDestroy(entities);
+    DynArrayDestroy(header.dependencies);
+}
+
+bool meSceneDeepCopy(const meTypeDescriptor&, SerializationContext&)
+{
+    return false;
 }
 
 meScene& meSceneManager::CurrentScene()
 {
-	meScenePool& scenePool = meScenePoolGet();
-	meResource currentSceneHandle = rootScene;
-	meScene& result = scenePool.Get(currentSceneHandle);
-	return result;
+    return *(meScene*)rootScene.runtimeContent.get();
 }
 
 struct meSceneAssetLoader : public meAssetLoader
@@ -177,6 +164,31 @@ struct meSceneAssetLoader : public meAssetLoader
 		}
 		LOG_ERROR(Scene, "Failed to import scene because the file being imported doesn't have a known gltf extension (.gltf, .glb)");
         return false;
+    }
+
+    bool meAssetInitializeRuntime(meAsset& asset) override
+    {
+        meScene& scene = *(meScene*)asset.runtimeContent.get();
+        for (DynArray_Foreach(scene.entities, i))
+        {
+            meTypedAsset<MAEntity>& reference = scene.entities[i];
+            if (!reference.id || reference.id.GetType() != MAEntity)
+            {
+                return false;
+            }
+            ScopedAssetLockR<meEntity> entityTemplate(reference);
+            if (!entityTemplate)
+            {
+                return false;
+            }
+            auto templates = GetEntityGlobals().templateRegistry.access();
+            auto registry = scene.registry.access();
+            if (!meEntityInstantiate(*registry, *entityTemplate))
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
 	static void RegisterAssetLoader(meEventPayload payload)

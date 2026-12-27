@@ -17,8 +17,8 @@ struct MEREFLECT(type) EntityName : public String
 {
 };
 
-struct EntityFlag_Disabled {};
-struct EntityFlag_Hidden {};
+struct MEREFLECT(type) EntityFlag_Disabled {};
+struct MEREFLECT(type) EntityFlag_Hidden {};
 struct EntityFlag_Selected {};
 
 struct MEREFLECT(type) EntityTemplateSource
@@ -28,6 +28,11 @@ struct MEREFLECT(type) EntityTemplateSource
 
 using meProtectedEntityRegistry = ThreadProtectedResource<meEntityRegistry>;
 
+MEAPI meProtectedEntityRegistry& meGetCurrentRegistry();
+
+// Pass nullptr to resume using the current scene's registry on this thread.
+MEAPI void meSetCurrentRegistry(meProtectedEntityRegistry* registry);
+
 struct MEREFLECT(type, Serializer = meEntitySerializer, Deserializer = meEntityDeserializer, DeepCopy = meEntityDeepCopy)
 meEntity : public meBaseAsset
 {
@@ -36,8 +41,6 @@ meEntity : public meBaseAsset
     meEntity& operator=(const meEntity&) = delete;
     ~meEntity();
 
-    // TODO: when we switch to meEntity exclusively representing template assets, we can remove this field
-    MEREFLECT(exclude) meProtectedEntityRegistry* owner = nullptr;
     MEREFLECT(exclude) meEntityHandle handle = {};
 };
 
@@ -50,7 +53,6 @@ struct meEntityPool : public meResourcePool<meEntity>
     meSharedPtr<void> GetShared(meResource resource) const override;
     void Destroy(meResource resource) override;
 
-    meProtectedEntityRegistry& RegistryFor(meResourceType type) const;
     meEntityGlobals& globals;
 };
 
@@ -58,8 +60,6 @@ struct meEntityGlobals
 {
     meProtectedEntityRegistry templateRegistry;
     meEntityPool* entityPool = nullptr;
-    // TODO: entities live in globals for now but they'll be owned by the scene in the future
-    meProtectedEntityRegistry liveRegistry;
 };
 
 void InitializeEntitySystem(EngineContext* engine);
@@ -69,6 +69,8 @@ meEntityGlobals& GetEntityGlobals();
 MEAPI bool meEntityCopyComponents(meEntityHandle dest, meEntityHandle source);
 MEAPI meEntityHandle meEntityClone(meEntityRegistry& registry, meEntityHandle source);
 MEAPI meEntityHandle meEntityInstantiate(meEntityRegistry& registry, const meEntity& entityTemplate);
+
+void mePrewarmRegistry(meEntityRegistry& registry);
 
 bool meEntitySerializer(const meTypeDescriptor&, SerializationContext& ctx);
 bool meEntityDeserializer(const meTypeDescriptor& td, SerializationContext& ctx);

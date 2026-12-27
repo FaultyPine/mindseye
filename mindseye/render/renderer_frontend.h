@@ -1,10 +1,12 @@
 #pragma once
 
 #include "scene/me_scene.h"
+#include "scene/me_registry_snapshot.h"
 #include "render/me_shader.h"
 #include "render/me_mesh.h"
 #include "editor/me_editor.h"
 #include "core/me_arena.h"
+#include "entt/entity/helper.hpp"
 struct EngineContext;
 
 enum RendererBackendType
@@ -15,17 +17,23 @@ enum RendererBackendType
 };
 #define RENDERER_BACKEND (RendererBackendType::BGFX)
 
+using RenderRequired = entt::get_t<meTransform, meTypedAsset<MAMesh>>;
+using RenderOptional = entt::type_list<EntityFlag_Selected>;
+using RenderExcluded = entt::exclude_t<EntityFlag_Hidden>;
+using RenderComponents = entt::type_list_cat_t<RenderRequired::type, RenderOptional>;
+
 // after creation, intended as a readonly container
 // of *everything* the renderer needs to render *any* frame.
 struct RenderInput
 {
+    meRegistrySnapshot<RenderComponents> snapshot;
 	EditorContext editorCtx;
 	OSStateView osData = {}; // window width/height, mouse state, etc
-	meScene scene = {};
 };
 
 struct RendererFrontend
 {
+    meProtectedEntityRegistry registry;
     RendererBackendType backendType = NONE;
     meAllocator* rendererPersistentAllocator = nullptr;
     Arena rendererFrameArena = {};

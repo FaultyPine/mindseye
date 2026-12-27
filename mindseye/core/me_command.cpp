@@ -76,22 +76,10 @@ static InspectorWindow* FindInspectorForAsset(EditorContext& editor, MAID assetI
     return nullptr;
 }
 
-static void SetEntitySelected(const meTypedAsset<MAEntity>& asset, bool selected)
-{
-    ScopedAssetLockW<meEntity> entity(asset);
-    if (!entity)
-    {
-        return;
-    }
-    auto registry = entity->owner->access();
-    meEditorOnEntitySelect(entity->handle, selected);
-}
-
 static void HandlePickEntity(const meCmdPickEntity& cmd)
 {
 	EngineContext* engine = GetEngineCtx();
 	EditorContext& editor = *engine->editor;
-	meScene* currentScene = &engine->sceneSystem->CurrentScene();
 
 	meCamera& cam = editor.editorCamera;
 	glm::mat4 view = cam.GetViewFromWorldMatrix();
@@ -99,33 +87,35 @@ static void HandlePickEntity(const meCmdPickEntity& cmd)
 
 	meRay ray = meScreenPointToRay(cmd.screenPos, engine->osData->windowWidth, engine->osData->windowHeight, view, proj);
 
-	meSceneRaycastHit hit = meSceneRaycast(*currentScene, ray);
-
-    if (editor.editorSelectedObj != hit.entity)
+    auto registry = meGetCurrentRegistry().access();
+    meSceneRaycastHit hit = meSceneRaycast(*registry, ray);
+    if (editor.editorSelectedObj == hit.entity)
     {
-        if (editor.editorSelectedObj.id || editor.editorSelectedObj.runtimeHandle)
-        {
-            SetEntitySelected(editor.editorSelectedObj, false);
-        }
-        if (hit)
-        {
-            SetEntitySelected(hit.entity, true);
-        }
-	}
-	editor.editorSelectedObj = hit.entity;
-
-    if (!hit) return;
-
-    if (InspectorWindow* inspector = FindInspectorForAsset(editor, hit.entity.id))
-    {
-        inspector->active = true;
-        inspector->currentAsset = hit.entity;
         return;
     }
-
+    if (editor.editorSelectedObj)
+    {
+        meEditorOnEntitySelect(editor.editorSelectedObj, false);
+    }
+    editor.editorSelectedObj = hit.entity;
+    if (!hit)
+    {
+        return;
+    }
+    meEditorOnEntitySelect(hit.entity, true);
+    EntityTemplateSource* source = hit.entity.try_get<EntityTemplateSource>();
+    if (!source)
+    {
+        return;
+    }
+    if (InspectorWindow* inspector = FindInspectorForAsset(editor, source->templateID))
+    {
+        inspector->active = true;
+        return;
+    }
     InspectorWindow inspector = {};
     inspector.active = true;
-    inspector.currentAsset = hit.entity;
+    inspector.currentAsset = meAsset(source->templateID);
     editor.inspectors.push_back(inspector);
 }
 

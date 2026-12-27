@@ -12,7 +12,7 @@ run `build.bat`
 - asset system (built on reflection data)
 - compile-time code execution/generation (see me_compile_run_smoke_test.h)
 
-Serialization:
+#### Serialization:
 I initially was trying to support both text and binary asset serialization so assets could be textual for VCS and compiled to binary for runtime.
 Benefits of text: data is greppable, diffs/merging, somewhat human (and bot) readable at a glance.
 These advantages make sense, but im one person and sticking to binary ser makes things very simple. This is something for the future.
@@ -23,6 +23,22 @@ But i feel like that's solving a simple problem with a complex solution. Instead
 Example: multiple sound assets want to refer to the same sound payload data. Just have a "sound" asset type with the metadata, that refers to another asset type "sound media" which contains the real bytes.
 Then there's no "bulk data" versus "metadata", it's all just assets. We can of course build on top of that, to do things like selectively loading parts of an asset's content for i.e. mip streaming
 
+
+#### Entities:
+
+uses EnTT
+an entity is just the entt handle/registry pair (entt::basic_handle)
+but there are 2 "kinds" of entities right now
+Serialized/template asset entities are serialized as mindseye assets, and are what you edit in the editor
+a Scene is made up of a list of references to these asset entities
+When a scene is loaded, those entity assets are instantiated (copied) into "live" entities in the scene registry (live entities always have a reference to their originating asset entity via EntityTemplateSource)
+Those "live" entities live in a registry that the active meScene owns. Simulation happens on those entities each frame.
+The renderer each frame goes through all the live scene entities (only the components relevant for rendering, see RenderComponents), and copies them into a registry owned by the renderer. It then renders from that renderer-owned registry copy
+
+So, there are 3 registries that dicatate the life of an entity:
+- "template" registry. Serialized entity assets that are generally readonly (modified only by editor saving)
+- ^ are instantiated into the "live" meScene-owned registry. Used for simulation
+- ^ are copied into the renderer-owned render registry after simulation
 
 
 ### Current focus

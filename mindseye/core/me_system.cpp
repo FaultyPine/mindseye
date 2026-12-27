@@ -16,7 +16,7 @@ void meSystemRegistry::Init()
 
 void meSystemRegistry::Execute()
 {
-    auto registry = GetEntityGlobals().liveRegistry.access();
+    auto registry = meGetCurrentRegistry().access();
     meTickContext ctx = {.registry = *registry};
     for (auto& [systemID, system] : systems)
     {

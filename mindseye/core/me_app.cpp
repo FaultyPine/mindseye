@@ -68,8 +68,11 @@ void CopyToRenderInput(
 	RenderInput& renderInput)
 {
 	renderInput.osData = *engine->osData;
-	engine->sceneSystem->CopyToRenderInput(renderInput.scene, &engine->engineFrameAllocator);
 	renderInput.editorCtx = *engine->editor;
+
+    auto registry = meGetCurrentRegistry().access();
+    entt::view<RenderRequired, RenderExcluded> renderables = entt::as_view{*registry};
+    meRegistrySnapshotCapture(*registry, renderables, renderInput.snapshot);
 }
 
 static void DoUserAppDllSwap()
@@ -168,9 +171,10 @@ void RunEngine(EngineContext* engine)
         RenderInput renderInput = {};
 		// each frame, "snapshot" all the data the renderer will need to render a given frame
 		CopyToRenderInput(engine, renderInput);
-        void* renderedSceneHandle = engine->renderer->RenderScene(&renderInput);
+        meSetCurrentRegistry(&engine->renderer->registry);
+        engine->renderer->RenderScene(&renderInput);
+        meSetCurrentRegistry(nullptr);
         meFlushMainThreadCommands();
-        UNUSED(renderedSceneHandle);
 		engine->renderer->EndImguiContext();
 		engine->engineFrameAllocator.meClear();
 		GetTLScratch()->meClear(); // clear the main engine thread's scratch buffer every frame
