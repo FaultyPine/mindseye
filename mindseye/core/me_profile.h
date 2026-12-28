@@ -5,8 +5,8 @@
 
 #define ME_PROFILER_INIT() tracy::StartupProfiler()
 #define ME_PROFILER_DISPOSE() tracy::ShutdownProfiler()
-#define ME_PROFILE_SCOPE(name) ZoneScopedN(name)
-#define ME_PROFILE_FUNCTION() ZoneScoped
+#define ME_PROFILE_SCOPE(name) ZoneNamedN(___tracy_scoped_zone, name, tracy::IsProfilerStarted())
+#define ME_PROFILE_FUNCTION() ZoneNamed(___tracy_scoped_zone, tracy::IsProfilerStarted())
 #define ME_PROFILE_FRAME_MARKER() FrameMark
 #else
 #define ME_PROFILER_INIT() ((void)0)

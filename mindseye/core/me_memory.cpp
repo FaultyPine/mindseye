@@ -68,10 +68,30 @@ struct meMimallocAllocator : meAllocator
 
 };
 
-meAllocator* GetDefaultAllocator()
+static meMimallocAllocator* GetDefaultHeap()
 {
     static meMimallocAllocator allocator;
     return &allocator;
+}
+
+meAllocator* GetDefaultAllocator()
+{
+    return GetDefaultHeap();
+}
+
+void* meDefaultReallocAligned(void* ptr, u64 size, u64 alignment)
+{
+    meMimallocAllocator* allocator = GetDefaultHeap();
+    if (size == 0)
+    {
+        allocator->meFree(ptr);
+        return nullptr;
+    }
+    if (alignment == 0)
+    {
+        return mi_heap_realloc(allocator->heap, ptr, size);
+    }
+    return mi_heap_realloc_aligned(allocator->heap, ptr, size, alignment);
 }
 
 thread_local ArenaTLScratch scratchWork;

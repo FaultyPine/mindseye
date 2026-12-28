@@ -1,6 +1,7 @@
 #include "core/me_log.h"
 #include "core/me_app.h"
 #include "core/me_profile.h"
+#include "core/me_memory.h"
 
 #include "bgfx_backend.h"
 
@@ -19,6 +20,7 @@
 
 #include "bgfx/bgfx/include/bgfx/bgfx.h"
 #include "bgfx/bx/include/bx/bx.h"
+#include <bx/allocator.h>
 
 #include "external/bgfx/bgfx/examples/common/imgui/imgui.h"
 #include "external/imgui/backends/imgui_impl_win32.h"
@@ -69,6 +71,10 @@ static const ___tracy_source_location_data g_bgfxTracySourceLocation =
 static void BgfxTracyProfilerBegin(const char* name, u32 abgr)
 {
 	BgfxTracyZoneStack& stack = g_bgfxTracyZoneStack;
+    if (!tracy::IsProfilerStarted())
+    {
+        return;
+    }
 	if (stack.count >= BgfxTracyZoneStack::MAX_DEPTH)
 	{
 		return;
@@ -189,6 +195,14 @@ struct BgfxCallback : public bgfx::CallbackI
 
 };
 
+struct BgfxAllocator : public bx::AllocatorI
+{
+    void* realloc(void* ptr, size_t size, size_t alignment, const char*, uint32_t) override
+    {
+        return meDefaultReallocAligned(ptr, size, alignment);
+    }
+};
+
 void BgfxRendererBackend::Initialize(EngineContext* engine)
 {
     ME_PROFILE_FUNCTION();
@@ -198,6 +212,7 @@ void BgfxRendererBackend::Initialize(EngineContext* engine)
     ME_ASSERT(!engine->osData->onResizeCB);
     engine->osData->onResizeCB = OnWindowResize;
     bgfx::Init init;
+    init.allocator = MENEW(rendererPersistentAllocator, BgfxAllocator);
     init.type = bgfx::RendererType::Vulkan;
     init.vendorId = BGFX_PCI_ID_NONE; // prioritize integrated? discrete? microsft/nvidia/amd adapter? None means do it automatically
     init.platformData.ndt = nullptr;
@@ -210,8 +225,8 @@ void BgfxRendererBackend::Initialize(EngineContext* engine)
     bgfx::setDebug(BGFX_DEBUG_TEXT);
     bgfx::setViewClear(0, BGFX_CLEAR_COLOR | BGFX_CLEAR_DEPTH, 0x443355FF, 1.0f, 0);
     bgfx::setViewRect(0, 0, 0, init.resolution.width, init.resolution.height);
-	ddInit(); // TODO: uses malloc/free for debugdraw, override with my own stuff
-    imguiCreate();
+    ddInit(init.allocator);
+    imguiCreate(18.0f, init.allocator);
 	ImGui_ImplWin32_Init(engine->osData->hwnd);
 	ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
 	bgfx::touch(0);

@@ -53,6 +53,7 @@ struct ScopedAllocation : public Allocation
 };
 
 MEAPI meAllocator* GetDefaultAllocator();
+MEAPI void* meDefaultReallocAligned(void* ptr, u64 size, u64 alignment);
 MEAPI meAllocator* GetTLScratch();
 
 // takes an existing buffer and allocates + copies it into a new allocation
