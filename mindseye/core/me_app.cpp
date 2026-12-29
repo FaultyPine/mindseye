@@ -330,6 +330,8 @@ void InitializeEngine(s32 argc, char** argv)
 {
     EngineContext* engine = GetEngineCtx();
     engine->isRunning = true;
+    mePlatformSystem platform;
+    platform.Init(engine);
 
     ME_ON_SCOPE_EXIT([engine]()
     {

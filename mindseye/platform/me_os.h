@@ -16,6 +16,11 @@ struct meWindowSystem
     bool Init(EngineContext* engine);
 };
 
+struct mePlatformSystem
+{
+    bool Init(EngineContext* engine);
+};
+
 struct WindowCreationParams
 {
     String name = STRING_LIT("Mindseye");

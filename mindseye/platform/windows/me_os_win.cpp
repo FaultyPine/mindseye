@@ -273,6 +273,15 @@ void meOSInstallUnhandledExceptionHandler(meCrashHandlerContext context)
 #ifndef ME_CORE_ONLY
 #include "core/me_app.h"
 
+bool mePlatformSystem::Init(EngineContext* engine)
+{
+    engine->osData = &g_osData;
+    OSStateView* osData = engine->osData;
+	QueryPerformanceFrequency((LARGE_INTEGER *)&osData->ticksPerSecond);
+	QueryPerformanceCounter((LARGE_INTEGER *)&osData->ticksAtAppStart);
+	return true;
+}
+
 void OnResize(HWND hwnd, UINT flag, int width, int height)
 {
     EngineContext* ctx = GetEngineCtx();
@@ -468,14 +477,11 @@ void meOSCreateWindow(WindowCreationParams creationParams, EngineContext* engine
     HCURSOR hArrowCursor = LoadCursor(NULL, IDC_ARROW);
     SetCursor(hArrowCursor);
 
-    engine->osData = &g_osData;
     OSStateView* osData = engine->osData;
     osData->hinstance = hInstance;
     osData->hwnd = hwnd;
     osData->windowWidth = creationParams.width;
     osData->windowHeight = creationParams.height;
-	QueryPerformanceFrequency((LARGE_INTEGER *)&osData->ticksPerSecond);
-	QueryPerformanceCounter((LARGE_INTEGER *)&osData->ticksAtAppStart);
     engine->appName = creationParams.name;
 }
 
