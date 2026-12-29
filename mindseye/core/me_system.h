@@ -22,6 +22,7 @@
 #endif
 
 struct EngineContext;
+struct meTaskManager;
 
 using meSystemID = u64;
 
