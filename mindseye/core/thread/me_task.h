@@ -36,10 +36,12 @@ struct meTaskGraph : public tf::Taskflow
     }
 };
 
-class NamedWorkerInterface : public tf::WorkerInterface
+struct NamedWorkerInterface : public tf::WorkerInterface
 {
-  void scheduler_prologue(tf::Worker& w) override;
-  void scheduler_epilogue(tf::Worker& w, std::exception_ptr ptr) override;
+    StringView namePrefix;
+    NamedWorkerInterface(StringView name = STRING_LIT("Worker")) : namePrefix(name) {}
+    void scheduler_prologue(tf::Worker& w) override;
+    void scheduler_epilogue(tf::Worker& w, std::exception_ptr ptr) override;
 };
 
 struct meTaskManager : public tf::Executor

@@ -7,7 +7,7 @@ ME_DEFINE_LOG_CATEGORY(JobSystem);
 
 void NamedWorkerInterface::scheduler_prologue(tf::Worker& w)
 {
-    StringView workerName = StringFormatTmp("Worker-%i", w.id());
+    StringView workerName = StringFormatTmp(STRING_FMT " %i", STRING_VAARGS(namePrefix), w.id());
     meThreadSetName(workerName.cstr());
 }
 

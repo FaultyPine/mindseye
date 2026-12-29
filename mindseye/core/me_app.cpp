@@ -299,7 +299,7 @@ static bool InitializeEngineSystems(EngineContext* engine, s32 argc, char** argv
     systems.Emplace<meInitialSceneSystem, Init<OnMainThread, meAssetIndex, meRenderSystem>>();
 
     // 2 temporary threads to do system init, they go away after this scope
-    meTaskManager startupTasks(2);
+    meTaskManager startupTasks(2, std::make_unique<NamedWorkerInterface>(STRING_LIT("Startup Worker")));
     return systems.Init(engine, startupTasks);
 }
 
