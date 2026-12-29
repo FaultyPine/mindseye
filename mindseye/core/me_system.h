@@ -34,8 +34,6 @@ struct meTickContext
 using meSystemTickFn = void (*)(void* system, meTickContext& ctx);
 using meSystemInitFn = bool (*)(void* system, EngineContext* engine);
 
-typedef entt::flow* meSystemDependencies;
-
 struct meSystem
 {
     void* instance = nullptr;
@@ -43,8 +41,9 @@ struct meSystem
     meSystemTickFn tickFn = nullptr;
     // NOTE: ideally, init should also be able to handle *re* initializing
     meSystemInitFn initFn = nullptr;
-    meSystemDependencies initDeps = {};
-    meSystemDependencies tickDeps = {};
+    bool isMainThreadInit = false;
+    bool isMainThreadTick = false;
+    bool initialized = false;
 };
 
 struct meSystemRegistry
@@ -57,7 +56,7 @@ struct meSystemRegistry
     entt::flow* initFlow = {};
 
     template <typename SystemType, typename... Dependencies, typename... Args>
-    meSystemID Emplace(Args&&... args);
+    meSystem& Emplace(Args&&... args);
 
     bool Init(EngineContext* engine, meTaskManager& tasks);
     void Execute();
@@ -100,7 +99,8 @@ template <typename SystemType>
 bool InitSystem(void* instance, EngineContext* engine)
 {
     SystemType* system = (SystemType*)instance;
-    return system->Init(engine);
+    bool success = system->Init(engine);
+    return success;
 }
 
 template <typename... Systems>
@@ -112,7 +112,7 @@ template <typename... Components>
 struct Tick {};
 
 template <typename... Dependencies>
-void CollectDependencies(meSystemDependencies& outDeps, meAllocator* allocator, entt::type_list<Dependencies...>)
+void CollectDependencies(entt::flow* outDeps, meAllocator* allocator, entt::type_list<Dependencies...>)
 {
     (outDeps->set(TypeHash<std::remove_const_t<Dependencies>>(), std::is_const_v<Dependencies>), ...);
 }
@@ -121,34 +121,35 @@ template<typename... Dependencies>
 using WithoutMainThread = entt::type_list_diff_t<entt::type_list<Dependencies...>, entt::type_list<OnMainThread>>;
 
 template<typename SystemType, typename... Systems>
-void RegisterDependencies(meAllocator* allocator, meSystem& system, Init<Systems...>)
+void RegisterDependencies(meAllocator* allocator, entt::flow* initFlow, entt::flow* tickFlow, meSystem& system, Init<Systems...>)
 {
     constexpr bool isMainThread = (std::is_same_v<Systems, OnMainThread> || ...);
     if constexpr (isMainThread)
     {
-        system.tickDeps->sync();
+        system.isMainThreadInit= true;
     }
-    CollectDependencies(system.initDeps, allocator, WithoutMainThread<Systems...>{});
+    initFlow->rw(TypeHash<SystemType>());
+    (initFlow->ro(TypeHash<Systems>()), ...);
     ME_ASSERT(!system.initFn);
     system.initFn = &InitSystem<SystemType>;
 }
 
 template<typename SystemType, typename... Dependencies>
-void RegisterDependencies(meAllocator* allocator, meSystem& system, Tick<Dependencies...>)
+void RegisterDependencies(meAllocator* allocator, entt::flow* initFlow, entt::flow* tickFlow, meSystem& system, Tick<Dependencies...>)
 {
     constexpr bool isMainThread = (std::is_same_v<Dependencies, OnMainThread> || ...);
     if constexpr (isMainThread)
     {
-        system.tickDeps->sync();
+        system.isMainThreadTick = true;
     }
     using Components = WithoutMainThread<Dependencies...>;
-    CollectDependencies(system.tickDeps, allocator, Components{});
+    CollectDependencies(tickFlow, allocator, Components{});
     ME_ASSERT(!system.tickFn);
     system.tickFn = &TickSystem<SystemType, Components>;
 }
 
 template <typename SystemType, typename... Dependencies, typename... Args>
-meSystemID meSystemRegistry::Emplace(Args&&... args)
+meSystem& meSystemRegistry::Emplace(Args&&... args)
 {
     meSystemID id = TypeHash<SystemType>();
     ME_ASSERT(systems.find(id) == systems.end());
@@ -156,19 +157,19 @@ meSystemID meSystemRegistry::Emplace(Args&&... args)
     std::string_view constexprTypeName = TypeName<SystemType>();
     system.name = StringView(constexprTypeName.data(), constexprTypeName.size());
     system.instance = MENEW(allocator, SystemType, static_cast<Args&&>(args)...);
-    if (!system.initDeps)
+    if (!initFlow)
     {
-        system.initDeps = MENEW(allocator, entt::flow);
-        system.initDeps->bind(id);
+        initFlow = MENEW(allocator, entt::flow);
     }
-    if (!system.tickDeps)
+    if (!tickFlow)
     {
-        system.tickDeps = MENEW(allocator, entt::flow);
-        system.tickDeps->bind(id);
+        tickFlow = MENEW(allocator, entt::flow);
     }
-    (RegisterDependencies<SystemType>(allocator, system, Dependencies{}), ...);
+    entt::flow& initDeps = initFlow->bind(id);
+    entt::flow& tickDeps = tickFlow->bind(id);
+    (RegisterDependencies<SystemType>(allocator, &initDeps, &tickDeps, system, Dependencies{}), ...);
     systems[id] = system;
-    return id;
+    return systems[id];
 }
 
 #endif

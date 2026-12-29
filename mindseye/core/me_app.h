@@ -91,6 +91,8 @@ struct EngineContext
     Arena engineFrameAllocator = {MEGABYTES_BYTES(1), "Engine Frame"};
     Arena engineSceneAllocator = {MEGABYTES_BYTES(1), "Engine Scene"};
 
+    // TODO: these should all be removed, and the meSystem itself should hold the data
+    // these systems should inherit from meSystem too.
     meEntityGlobals* entityGlobals = nullptr;
     meSystemRegistry* systemRegistry = nullptr;
     RendererFrontend* renderer = nullptr;
@@ -106,6 +108,7 @@ struct EngineContext
 	meShaderPool* shaderSystem = nullptr;
 
 	meSceneManager* sceneSystem = nullptr;
+    meCommandQueues* commandQueues = nullptr;
 
 
     // engine state
@@ -121,7 +124,6 @@ struct EngineContext
     // NOTE: points to static data. This is so we don't include the OSState in record/replay stuff
     OSStateView* osData = nullptr;
 
-    meCommandQueues* commandQueues = nullptr;
 
     bool isRunning = false;
     bool isIdle = false;

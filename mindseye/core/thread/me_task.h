@@ -99,7 +99,7 @@ struct meTaskManager : public tf::Executor
         graph.complete = run(meMove(graph), meMove(complete));
     }
 
-    void Wait(meTaskGraph& graph, u32 timeoutMs = UINT_MAX)
+    bool Wait(meTaskGraph& graph, u32 timeoutMs = UINT_MAX)
     {
         f64 deadlineUsec = GetTimeUsec() + timeoutMs * 1000.0;
         auto shouldStop = [&graph, deadlineUsec]()
@@ -110,14 +110,15 @@ struct meTaskManager : public tf::Executor
         // taskflow does not support cooperative waiting on the main thread. only if you are yourself a worker thread
         if (this_worker_id() == -1)
         {
-            graph.complete.wait_for(std::chrono::milliseconds(timeoutMs));
-            return;
+            auto status = graph.complete.wait_for(std::chrono::milliseconds(timeoutMs));
+            return status != std::future_status::timeout;
         }
 
         corun_until([shouldStop]()
         {
             return shouldStop();
         });
+        return GetTimeUsec() < deadlineUsec;
     }
 
     // Returns false on timeout. Workers check the deadline between tasks.

@@ -273,6 +273,7 @@ static bool InitializeEngineSystems(EngineContext* engine, s32 argc, char** argv
     systems.Emplace<meCommandLineSystem, Init<>>(argc, argv);
     systems.Emplace<meCrashHandlerSystem, Init<meCommandLineSystem>>();
     systems.Emplace<meLoggerSystem, Init<meCrashHandlerSystem>>();
+
     systems.Emplace<meWindowSystem, Init<OnMainThread, meLoggerSystem>>();
     systems.Emplace<meCommandQueueSystem, Init<OnMainThread>>();
     systems.Emplace<meConfigSystem, Init<OnMainThread, meWindowSystem, meCommandQueueSystem>>();
