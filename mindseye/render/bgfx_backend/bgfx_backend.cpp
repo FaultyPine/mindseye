@@ -203,14 +203,13 @@ struct BgfxAllocator : public bx::AllocatorI
     }
 };
 
-void BgfxRendererBackend::Initialize(EngineContext* engine)
+bool BgfxRendererBackend::Initialize(EngineContext* engine)
 {
     ME_PROFILE_FUNCTION();
     rendererPersistentAllocator = MENEW(&engine->engineArena, Arena, MEGABYTES_BYTES(1), "Renderer Persistent");
     rendererFrameArena = ArenaInit(MEGABYTES_BYTES(1), "Renderer Frame");
     // If multiple systems are trying to subscribe here, it's time to make this an actual event, rather than one fn ptr
     ME_ASSERT(!engine->osData->onResizeCB);
-    engine->osData->onResizeCB = OnWindowResize;
     bgfx::Init init;
     init.allocator = MENEW(rendererPersistentAllocator, BgfxAllocator);
     init.type = bgfx::RendererType::Vulkan;
@@ -221,7 +220,12 @@ void BgfxRendererBackend::Initialize(EngineContext* engine)
     init.resolution.height = engine->osData->windowHeight;
     init.resolution.reset = BGFX_RESET_VSYNC;
     init.callback = MENEW(rendererPersistentAllocator, BgfxCallback);
-    bgfx::init(init);
+    if (!bgfx::init(init))
+    {
+        LOG_ERROR(Bgfx, "Failed to initialize bgfx");
+        return false;
+    }
+    engine->osData->onResizeCB = OnWindowResize;
     bgfx::setDebug(BGFX_DEBUG_TEXT);
     bgfx::setViewClear(0, BGFX_CLEAR_COLOR | BGFX_CLEAR_DEPTH, 0x443355FF, 1.0f, 0);
     bgfx::setViewRect(0, 0, 0, init.resolution.width, init.resolution.height);
@@ -231,6 +235,7 @@ void BgfxRendererBackend::Initialize(EngineContext* engine)
 	ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
 	bgfx::touch(0);
 	bgfx::frame();
+    return true;
 }
 
 

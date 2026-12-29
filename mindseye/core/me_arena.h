@@ -18,9 +18,9 @@ struct Arena : public meAllocator
     ArenaChunk first;
     ArenaChunk* overflow = nullptr;
     meAllocator* backingAllocator = nullptr;
+    u64 pendingCapacity = 0;
 
-	Arena() = default;
-	Arena(u64 size, const char* name, meAllocator* backingAllocator = nullptr);
+    MEAPI Arena(u64 size = MEGABYTES_BYTES(1), const char* name = nullptr, meAllocator* backingAllocator = nullptr);
 
     MEAPI Allocation meAlloc(u64 size) override;
     MEAPI void meFree(void* allocation) override;
@@ -30,7 +30,7 @@ struct Arena : public meAllocator
 // Specifically for thread-local scratch memory
 struct ArenaTLScratch : public Arena
 {
-    ArenaTLScratch() = default;
+    using Arena::Arena;
     ~ArenaTLScratch();
 	ArenaTLScratch(const ArenaTLScratch& other) = delete; // copy
 	ArenaTLScratch& operator=(const ArenaTLScratch& other) = delete; // copy assignment
@@ -52,6 +52,10 @@ MEAPI void ArenaFreeAll(Arena* arena);
 MEAPI const char* ArenaGetName(Arena* arena);
 inline u64 ArenaGetFreeSpace(Arena* arena)
 {
+    if (arena->pendingCapacity)
+    {
+        return arena->pendingCapacity;
+    }
     ArenaChunk* chunk = arena->overflow ? arena->overflow : &arena->first;
     return chunk->memory.size - chunk->offset;
 }

@@ -82,7 +82,7 @@ bool meEntityDeepCopy(const meTypeDescriptor&, SerializationContext&)
     return false;
 }
 
-void InitializeEntitySystem(EngineContext* ctx)
+bool meEntitySystem::Init(EngineContext* ctx)
 {
     meAllocator* allocator = &ctx->engineArena;
     ctx->entityGlobals = MENEW(allocator, meEntityGlobals);
@@ -92,6 +92,7 @@ void InitializeEntitySystem(EngineContext* ctx)
     auto registry = globals.templateRegistry.access();
     mePrewarmRegistry(*registry);
     globals.entityPool = MENEW(allocator, meEntityPool, allocator, globals);
+    return true;
 }
 
 void mePrewarmRegistry(meEntityRegistry& registry)

@@ -79,7 +79,11 @@ struct meMeshPool : public meResourcePool<meMesh>
 };
 
 
-void meMeshInitialize(EngineContext* engine);
+struct meMeshPoolSystem
+{
+    bool Init(EngineContext* engine);
+};
+void meMeshInitializeDefaults();
 
 MEAPI meMeshPool& meMeshPoolGet();
 

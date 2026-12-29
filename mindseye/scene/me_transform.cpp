@@ -13,9 +13,9 @@ bool BoundingBox::Intersects(const BoundingBox& other) const
 }
 
 
-void meTransformSystem::Init(EngineContext*)
+bool meTransformSystem::Init(EngineContext*)
 {
-
+    return true;
 }
 
 void meTransformSystem::Tick(meTickContext& ctx)

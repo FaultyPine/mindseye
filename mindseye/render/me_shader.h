@@ -92,7 +92,11 @@ struct meShaderPool : public meResourcePool<meShader>
     meMap<u64, meShaderID> shaderCache = {};
 };
 
-void meShaderInitialize(EngineContext* ctx);
+struct meShaderPoolSystem
+{
+    bool Init(EngineContext* engine);
+};
+void meShaderInitializeDefaults(EngineContext* ctx);
 
 // creates a shader from some bytecode. Note: this is cached based on the hash of the bytecode
 meShaderID meShaderCreate(meSpan shaderBytecodeFS, meSpan shaderBytecodeVS);

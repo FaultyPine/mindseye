@@ -66,7 +66,10 @@ struct meMaterialPool : public meResourcePool<meMaterial>
 
 MEAPI meMaterialID meMaterialCreateDefault(StringView name, glm::vec3 color = glm::vec3(1));
 
-void meMaterialInitialize(EngineContext* engine);
+struct meMaterialPoolSystem
+{
+    bool Init(EngineContext* engine);
+};
 
 meMaterialPool& meMaterialGetPool();
 

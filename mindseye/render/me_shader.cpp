@@ -36,10 +36,14 @@ void meShaderSetupDefaultUniforms(meShader& shader)
     }
 }
 
-void meShaderInitialize(EngineContext* ctx)
+bool meShaderPoolSystem::Init(EngineContext* ctx)
 {
 	ctx->shaderSystem = MENEW(&ctx->engineArena, meShaderPool, &ctx->engineArena, &ctx->engineArena);
-	
+    return true;
+}
+
+void meShaderInitializeDefaults(EngineContext* ctx)
+{
 	// create a "null" shader
     meShader& badShader = ctx->shaderSystem->GetBadData();
     badShader.program = ctx->renderer->CreateShaderProgram(baddata_fs, baddata_vs);

@@ -8,13 +8,14 @@
 
 #include "render/renderer_frontend.h"
 
-void meMaterialInitialize(EngineContext* ctx)
+bool meMaterialPoolSystem::Init(EngineContext* ctx)
 {
 	ctx->materialSystem = MENEW(&ctx->engineArena, meMaterialPool, &ctx->engineArena, &ctx->engineArena);
 
 	meMaterial badMaterial = {};
 	StringCopy(StringView(badMaterial.name, meMaterial::MEMATERIAL_MAX_NAME_LEN), STRING_LIT("BadDataMaterial"));
 	ctx->materialSystem->GetBadData() = badMaterial;
+    return true;
 }
 
 meMaterialPool& meMaterialGetPool()

@@ -3,6 +3,12 @@
 #include "me_thread.h"
 #include "core/me_defines.h"
 
+bool meMainThreadNameSystem::Init(EngineContext*)
+{
+    meThreadSetName("Engine Main Thread");
+    return true;
+}
+
 #ifdef _WIN32
 //#include <windows.h> // pch
 
@@ -20,7 +26,10 @@ typedef struct tagTHREADNAME_INFO
 void meThreadSetName(uint32_t dwThreadID, const char* threadName)
 {
 	#if defined(TRACY_ENABLE)
-	tracy::SetThreadName(threadName);
+    if (tracy::IsProfilerStarted())
+    {
+        tracy::SetThreadName(threadName);
+    }
 	#else
 	THREADNAME_INFO info;
 	info.dwType = 0x1000;

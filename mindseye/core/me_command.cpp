@@ -170,10 +170,16 @@ static void DispatchExternalCommand(const meExternalCommand& cmd)
 	}
 }
 
+bool meCommandQueueSystem::Init(EngineContext* engine)
+{
+    engine->commandQueues = MENEW(&engine->engineArena, meCommandQueues);
+    return true;
+}
+
 void meInitMainThreadCommandQueue()
 {
-    EngineContext* engine = GetEngineCtx();
-    engine->commandQueues = MENEW(&engine->engineArena, meCommandQueues);
+    meCommandQueueSystem system;
+    system.Init(GetEngineCtx());
 }
 
 void meShutdownMainThreadCommandQueue()

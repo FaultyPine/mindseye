@@ -18,9 +18,14 @@ ME_DEFINE_LOG_CATEGORY(MeshSystem);
 #define USE_PAR_SHAPES
 
 
-void meMeshInitialize(EngineContext* engine)
+bool meMeshPoolSystem::Init(EngineContext* engine)
 {
 	engine->meshSystem = MENEW(&engine->engineArena, meMeshPool, &engine->engineArena, &engine->engineArena);
+    return true;
+}
+
+void meMeshInitializeDefaults()
+{
 	GenCubeMesh(ME_RESOURCE_INVALID, 2); // Bad data mesh is a cube
 }
 

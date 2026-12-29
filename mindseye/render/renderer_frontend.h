@@ -51,7 +51,7 @@ struct RendererFrontend
 		const glm::vec4& color) {}
 
 
-    virtual void Initialize(EngineContext* engine) {}
+    virtual bool Initialize(EngineContext* engine) = 0;
     virtual void Teardown(EngineContext* engine) {}
 
     // takes in all the input the renderer needs to render a frame. Outputs a framebuffer (handle)
@@ -73,7 +73,7 @@ struct RendererFrontend
 
 struct meRenderSystem : public meSystem
 {
-    void Init(EngineContext* engine);
+    bool Init(EngineContext* engine);
 };
 
 void RendererTeardown();

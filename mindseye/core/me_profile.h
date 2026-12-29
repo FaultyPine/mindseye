@@ -15,3 +15,14 @@
 #define ME_PROFILE_FUNCTION() ((void)0)
 #define ME_PROFILE_FRAME_MARKER() ((void)0)
 #endif
+
+struct EngineContext;
+
+struct meProfilerSystem
+{
+    bool Init(EngineContext*)
+    {
+        ME_PROFILER_INIT();
+        return true;
+    }
+};

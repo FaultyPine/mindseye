@@ -1,6 +1,5 @@
 #include "core/me_defines.h"
 #include "core/me_log.h"
-#include "core/me_app.h"
 #include "core/me_arena.h"
 #include "me_memory.h"
 #include "platform/me_os.h"
@@ -94,7 +93,7 @@ void* meDefaultReallocAligned(void* ptr, u64 size, u64 alignment)
     return mi_heap_realloc_aligned(allocator->heap, ptr, size, alignment);
 }
 
-thread_local ArenaTLScratch scratchWork;
+thread_local ArenaTLScratch scratchWork(KILOBYTES_BYTES(256), "Threadlocal Scratch");
 
 // NOTE: use with caution
 // lifetime of allocations here is high-level concept in that
@@ -103,11 +102,7 @@ thread_local ArenaTLScratch scratchWork;
 // OR ^ don't use a thread_local. Use an array of arenas indexed by thread id/idx. Then each thread is responsible for having a "Sync point" every so often that clears it's scratch arena
 MEAPI meAllocator* GetTLScratch()
 {
-	if (!scratchWork.backingAllocator)
-	{
-		ArenaInit(scratchWork, KILOBYTES_BYTES(256), "Threadlocal Scratch", GetDefaultAllocator());
-	}
-	return &scratchWork;
+    return &scratchWork;
 }
 
 
@@ -132,16 +127,3 @@ bool BufferCopy(meSpan dst, meSpan src)
     ME_MEMCPY((void*)dst.data, src.data, src.size);
     return true;
 }
-
-#ifndef ME_CORE_ONLY
-
-void InitializeAllocatorSystem(EngineContext* engine)
-{
-    u64 chunkSize = MEGABYTES_BYTES(1);
-    ArenaInit(engine->engineArena, chunkSize, "Engine");
-    ArenaInit(engine->engineFrameAllocator, chunkSize, "Engine Frame");
-    ArenaInit(engine->engineSceneAllocator, chunkSize, "Engine Scene");
-    ArenaInit(engine->gameArena, chunkSize, "Game");
-}
-
-#endif

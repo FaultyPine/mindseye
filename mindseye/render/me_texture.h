@@ -50,7 +50,11 @@ struct meTexturePool : public meResourcePool<meTexture>
     meTextureID plainWhite1x1 = {};
 };
 
-void meTextureInitialize(EngineContext* ctx);
+struct meTexturePoolSystem
+{
+    bool Init(EngineContext* engine);
+};
+void meTextureInitializeDefaults(EngineContext* ctx);
 
 meTexturePool& meTextureGetPool();
 

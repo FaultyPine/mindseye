@@ -29,16 +29,18 @@ meScene::meScene()
     mePrewarmRegistry(*access);
 }
 
-void meSceneInitialize(EngineContext* engine)
+bool meScenePoolSystem::Init(EngineContext* engine)
 {
 	engine->sceneSystem = MENEW(&engine->engineArena, meSceneManager);
 	engine->scenePool = MENEW(&engine->engineArena, meScenePool, &engine->engineArena, &engine->engineArena);
+    return true;
 }
 
-void meSceneInitializeLate(EngineContext* engine)
+bool meInitialSceneSystem::Init(EngineContext* engine)
 {
 	// start with a "blank" new scene
 	engine->sceneSystem->rootScene = meAssetCreateNewAsset(MAScene, meResourceType_InstanceAsset);
+    return true;
 }
 
 meScenePool& meScenePoolGet()

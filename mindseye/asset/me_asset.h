@@ -313,8 +313,17 @@ struct meAssetSystem
 };
 
 MEAPI meAssetSystem& meAssetSystemGet();
-void meAssetInitialize(EngineContext* engine);
-void meAssetInitializeLate(EngineContext* engine);
+
+struct meAssetSetupSystem
+{
+    bool Init(EngineContext* engine);
+};
+
+struct meAssetLoaderSystem
+{
+    bool Init(EngineContext* engine);
+};
+
 void meAssetTeardown(EngineContext* engine);
 void meAssetRegisterLoader(meAssetLoader* loader);
 

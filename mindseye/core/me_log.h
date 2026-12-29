@@ -19,6 +19,13 @@
 #include "quill/LogMacros.h"
 #endif
 
+struct EngineContext;
+
+struct meLoggerSystem
+{
+    bool Init(EngineContext* engine);
+};
+
 struct LoggerConfig
 {
     const char* filename = "MindseyeDebug.txt";

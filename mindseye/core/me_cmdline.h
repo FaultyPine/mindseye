@@ -25,5 +25,19 @@ COMMAND_LINE_ARGS_DECL
 
 #define CMDLINE_HAS(name) (GetCommandLineArgs().has##name)
 
-void InitializeCmdLine(s32 argc, char* argv[]);
+struct EngineContext;
+
+struct meCommandLineSystem
+{
+    s32 argc;
+    char** argv;
+    CommandLineArgs args = {};
+
+    meCommandLineSystem(s32 argc, char** argv) : argc(argc), argv(argv)
+    {
+    }
+
+    bool Init(EngineContext* engine);
+};
+
 const CommandLineArgs& GetCommandLineArgs();

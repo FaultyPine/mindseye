@@ -11,6 +11,26 @@
 
 ME_DEFINE_LOG_CATEGORY(Platform);
 
+#ifndef ME_CORE_ONLY
+#include "core/me_app.h"
+#include "core/me_cmdline.h"
+
+bool meCrashHandlerSystem::Init(EngineContext* engine)
+{
+    meCrashHandlerContext context = {};
+    context.isRunningTests = engine->cmdLine->hasShouldRunTests;
+    meOSInstallUnhandledExceptionHandler(context);
+    return true;
+}
+
+bool meWindowSystem::Init(EngineContext* engine)
+{
+    WindowCreationParams params = {};
+    meOSCreateWindow(params, engine);
+    return engine->osData != nullptr;
+}
+#endif
+
 
 
 StringView meOSFsDirectorySeperator()

@@ -75,5 +75,12 @@ struct meScenePool : public meResourcePool<meScene>
 
 meScenePool& meScenePoolGet();
 
-void meSceneInitialize(EngineContext* ctx);
-void meSceneInitializeLate(EngineContext* engine);
+struct meScenePoolSystem
+{
+    bool Init(EngineContext* engine);
+};
+
+struct meInitialSceneSystem
+{
+    bool Init(EngineContext* engine);
+};

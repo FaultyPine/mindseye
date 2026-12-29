@@ -213,7 +213,7 @@ void OnFoundAssetFile(
 
 #define ME_ASSET_INDEX_FILE "meAssetIndex.idx"
 
-void meAssetIndex::Init(EngineContext* engine)
+bool meAssetIndex::Init(EngineContext* engine)
 {
 	ME_PROFILE_FUNCTION();
 	engine->assetIndex = this;
@@ -239,6 +239,7 @@ void meAssetIndex::Init(EngineContext* engine)
 		if (!meFsRecursiveDirectoryWalk(dataDirectory, dataFiles, meAssetSystemGet().assetTasks.get()))
 		{
 			LOG_ERROR(AssetIndex, "Failed to discover all data files from data dir {}", LogSV(dataDir));
+            return false;
 		}
 		u32 numAssetsDiscovered = 0;
 		// discover asset files
@@ -276,4 +277,5 @@ void meAssetIndex::Init(EngineContext* engine)
     }
     #endif
     assetIndex.initialized = true;
+    return true;
 }

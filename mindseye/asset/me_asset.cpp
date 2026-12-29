@@ -209,7 +209,7 @@ String meAssetGetProjectRootResourceDir(EngineContext* engine)
 	return {};
 }
 
-void meAssetInitialize(EngineContext* engine)
+bool meAssetSetupSystem::Init(EngineContext* engine)
 {
 	ME_PROFILE_FUNCTION();
     engine->assetSystem = MENEW(&engine->engineArena, meAssetSystem);
@@ -229,12 +229,14 @@ void meAssetInitialize(EngineContext* engine)
 		meAssetSetResourceDir(rootResDir ? StringView(rootResDir) : meOSGetWorkingDir());
 	}
 	engine->assetSystem->assetTasks = std::make_unique<meTaskManager>(NUM_ASSET_COMPILER_THREADS, std::make_shared<NamedWorkerInterface>());
+    return true;
 }
 
-void meAssetInitializeLate(EngineContext* engine)
+bool meAssetLoaderSystem::Init(EngineContext* engine)
 {
 	ME_PROFILE_FUNCTION();
 	registerAssetLoaderGet()(meEventPayload{ &engine->engineArena });
+    return true;
 }
 
 void meAssetTeardown(EngineContext* engine)

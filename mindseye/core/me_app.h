@@ -86,10 +86,10 @@ struct EngineContext
     HotReloadData hotReload = {};
 
     // allocators
-    Arena gameArena = {};
-    Arena engineArena = {}; // persistent, never cleared
-    Arena engineFrameAllocator = {}; // cleared at the end of each frame
-    Arena engineSceneAllocator = {}; // persistent for a scene
+    Arena gameArena = {MEGABYTES_BYTES(1), "Game"};
+    Arena engineArena = {MEGABYTES_BYTES(1), "Engine"};
+    Arena engineFrameAllocator = {MEGABYTES_BYTES(1), "Engine Frame"};
+    Arena engineSceneAllocator = {MEGABYTES_BYTES(1), "Engine Scene"};
 
     meEntityGlobals* entityGlobals = nullptr;
     meSystemRegistry* systemRegistry = nullptr;

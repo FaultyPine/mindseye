@@ -66,6 +66,11 @@ struct meExternalCommand
 // Enqueue an external command to be dispatched on the main thread during the next flush.
 MEAPI void meSendExternalCommand(meExternalCommand cmd);
 
+struct meCommandQueueSystem
+{
+    bool Init(EngineContext* engine);
+};
+
 // Thread-safe queue of work to run on the main thread. Enqueue from any thread,
 // flush once per frame from the main thread.
 MEAPI void meInitMainThreadCommandQueue();

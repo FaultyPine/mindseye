@@ -7,12 +7,17 @@
 
 ME_DEFINE_LOG_CATEGORY(TextureSystem);
 
-void meTextureInitialize(EngineContext* ctx)
+bool meTexturePoolSystem::Init(EngineContext* ctx)
+{
+    ctx->textureSystem = MENEW(&ctx->engineArena, meTexturePool, &ctx->engineArena, &ctx->engineArena);
+    return true;
+}
+
+void meTextureInitializeDefaults(EngineContext* ctx)
 {
     ME_PROFILE_FUNCTION();
     RendererFrontend& renderer = RendererGetMain();
     {
-        ctx->textureSystem = MENEW(&ctx->engineArena, meTexturePool, &ctx->engineArena, &ctx->engineArena);
         meTexture badDataTexture = {};
         static u8 dummyImgData[] =
         {

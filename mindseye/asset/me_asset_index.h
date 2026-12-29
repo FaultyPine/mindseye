@@ -10,7 +10,7 @@
 
 struct meAssetIndex : public meSystem
 {
-    void Init(EngineContext* engine);
+    bool Init(EngineContext* engine);
 
 	ThreadProtectedResource<meMap<MAID, String>> assetToPathMap = {};
 	ThreadProtectedResource<meMap<String, MAID>> pathToAssetsMap = {};

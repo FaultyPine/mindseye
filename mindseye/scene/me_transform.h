@@ -70,6 +70,6 @@ struct MEREFLECT(type) BoundingBox
 
 struct meTransformSystem : public meSystem
 {
-    void Init(EngineContext* engine);
+    bool Init(EngineContext* engine);
     void Tick(meTickContext&);
 };

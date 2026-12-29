@@ -6,6 +6,16 @@
 #include "platform/me_input.h"
 struct EngineContext;
 
+struct meCrashHandlerSystem
+{
+    bool Init(EngineContext* engine);
+};
+
+struct meWindowSystem
+{
+    bool Init(EngineContext* engine);
+};
+
 struct WindowCreationParams
 {
     String name = STRING_LIT("Mindseye");

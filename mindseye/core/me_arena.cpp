@@ -50,8 +50,9 @@ void Arena::meClear(bool deleteMemory)
 }
 
 Arena::Arena(u64 size, const char* name, meAllocator* backingAllocator)
+    : meAllocator(name ? StringFromCString(name) : STRING_LIT("Arena")),
+      backingAllocator(backingAllocator), pendingCapacity(size)
 {
-	*this = ArenaInit(size, name, backingAllocator);
 }
 
 Arena ArenaInit(
@@ -59,9 +60,7 @@ Arena ArenaInit(
 	const char* name,
 	meAllocator* backingAllocator)
 {
-    Arena a;
-	ArenaInit(a, arenaSize, name, backingAllocator);
-    return a;
+    return Arena(arenaSize, name, backingAllocator);
 }
 
 void ArenaInit(
@@ -70,18 +69,14 @@ void ArenaInit(
 	const char* name,
 	meAllocator* backingAllocator)
 {
-	meAllocator* allocator = backingAllocator != nullptr ? backingAllocator : GetDefaultAllocator();
-    a = Arena();
-    a.backingAllocator = allocator;
-    a.first.memory = allocator->meAlloc(arenaSize);
-    a.name = name ? StringFromCString(name) : STRING_LIT("Arena");
+    a = Arena(arenaSize, name, backingAllocator);
 }
 
 void ArenaInitFromMemory(Arena& a, void* mem, size_t size, const char* name)
 {
-    a = Arena();
+    a = Arena(size, name);
+    a.pendingCapacity = 0;
     a.first.memory = {mem, size};
-    a.name = name ? StringFromCString(name) : STRING_LIT("Arena");
 }
 
 const char* ArenaGetName(Arena* arena)
@@ -94,6 +89,24 @@ void* ArenaAlloc(Arena* arena, size_t size)
     if (!arena)
     {
         return nullptr;
+    }
+
+    if (arena->pendingCapacity)
+    {
+        meAllocator* allocator = arena->backingAllocator;
+        if (!allocator)
+        {
+            allocator = GetDefaultAllocator();
+        }
+        u64 capacity = MEMAX(arena->pendingCapacity, size);
+        Allocation memory = allocator->meAlloc(capacity);
+        if (!memory.data)
+        {
+            return nullptr;
+        }
+        arena->first.memory = memory;
+        arena->backingAllocator = allocator;
+        arena->pendingCapacity = 0;
     }
 
     ArenaChunk* chunk = arena->overflow ? arena->overflow : &arena->first;
@@ -150,7 +163,7 @@ void ArenaClear(Arena* arena)
 void ArenaFreeAll(Arena* arena)
 {
     ArenaClear(arena);
-    if (arena->backingAllocator)
+    if (arena->backingAllocator && arena->first.memory.data)
     {
         arena->backingAllocator->meFree(arena->first.memory.data);
     }
@@ -182,6 +195,8 @@ void TestArenaOverflow()
 
     CountingAllocator allocator;
     Arena arena = ArenaInit(64, "Overflow Test", &allocator);
+    ME_ASSERT(allocator.live == 0);
+    ME_ASSERT(ArenaGetFreeSpace(&arena) == 64);
     ME_ON_SCOPE_EXIT([&]()
     {
         ArenaFreeAll(&arena);

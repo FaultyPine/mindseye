@@ -54,6 +54,11 @@ MEAPI void LogCompileRunMessage(const char* category, const char* message, fmtqu
     fflush(stdout);
 }
 
+bool meLoggerSystem::Init(EngineContext*)
+{
+    return InitializeLogger();
+}
+
 bool InitializeLogger(const LoggerConfig& config)
 {
     if (!sinks.empty())

@@ -117,11 +117,3 @@ struct meCursorBuffer
     void skip(u32 n) { cursor += n; }
     bool eof() const { return cursor >= size; }
 };
-
-#ifndef ME_CORE_ONLY
-
-// TODO: allocator handles
-
-struct EngineContext;
-void InitializeAllocatorSystem(EngineContext* engine);
-#endif

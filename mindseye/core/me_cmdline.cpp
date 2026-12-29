@@ -27,7 +27,7 @@ template<> bool parseCmdLineArgFromString(StringView value)
     return value == STRING_LIT("true") || value == STRING_LIT("1");
 }
 
-void parseCmdLine(s32 argc, char* argv[], CommandLineArgs& args)
+bool meCommandLineSystem::Init(EngineContext* engine)
 {
     for (s32 i = 1; i < argc; i++)
     {
@@ -38,13 +38,8 @@ void parseCmdLine(s32 argc, char* argv[], CommandLineArgs& args)
         COMMAND_LINE_ARGS_DECL
         #undef X
     }
-}
-
-void InitializeCmdLine(s32 argc, char* argv[])
-{
-    CommandLineArgs*& args = GetEngineCtx()->cmdLine;
-    args = MENEW(&GetEngineCtx()->engineArena, CommandLineArgs);
-    parseCmdLine(argc, argv, *args);
+    engine->cmdLine = &args;
+    return true;
 }
 
 const CommandLineArgs& GetCommandLineArgs()

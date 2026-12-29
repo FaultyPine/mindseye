@@ -17,6 +17,7 @@
 #include "asset/me_asset.h"
 #include "asset/me_asset_index.h"
 #include "core/thread/me_thread.h"
+#include "core/thread/me_task.h"
 #include "editor/me_editor.h"
 #include "core/me_filesystem.h"
 
@@ -191,7 +192,12 @@ StringView meUserConfigWritePath()
     return StringFormatTmp(STRING_FMT "/%s", STRING_VAARGS(folder), ME_USERCONFIG_FILENAME);
 }
 
-static void InitializeEngineConfig(EngineContext* engine)
+struct meConfigSystem
+{
+    bool Init(EngineContext* engine);
+};
+
+bool meConfigSystem::Init(EngineContext* engine)
 {
 	// start doing a scan from cwd
 	StringView configFile = StringFromCString(ME_USERCONFIG_FILENAME);
@@ -206,7 +212,7 @@ static void InitializeEngineConfig(EngineContext* engine)
 	if (!userConfigPath)
 	{
 		meUserConfig defaultUserConfig = {};
-		SerializeToFileBlocking(meUserConfigWritePath(), SPAN_FROM(defaultUserConfig), &TD_MEUSERCONFIG);
+		return SerializeToFileBlocking(meUserConfigWritePath(), SPAN_FROM(defaultUserConfig), &TD_MEUSERCONFIG);
 	}
 	else
 	{
@@ -220,7 +226,7 @@ static void InitializeEngineConfig(EngineContext* engine)
         if (result.result != meSerializeResult::ResultType::SER_SUCCESS)
         {
             LOG_WARN(App, "failed to deserialize user config!");
-            return;
+            return false;
         }
         // "userApp" referring to a program that uses the mindseye engine
 		StringView projectConfigFile = engine->userConfig.projectRootConfigFile;
@@ -235,7 +241,7 @@ static void InitializeEngineConfig(EngineContext* engine)
         if (result.result != meSerializeResult::ResultType::SER_SUCCESS)
         {
             LOG_WARN(App, "failed to deserialize app config!");
-            return;
+            return false;
         }
 
         if (engine->appConfig.appName)
@@ -250,49 +256,53 @@ static void InitializeEngineConfig(EngineContext* engine)
 		if (!gameLib)
 		{
 			LOG_ERROR(App, "Failed to load game library {}", LogSV(userAppDllPath));
-            return;
+            return false;
 		}
         engine->userApp.slots[0].dllHandle = gameLib;
         engine->userApp.activeSlot = 0;
         engine->userApp.dllCounter = 1;
 	}
+    return true;
 }
 
-struct meProfilerSystem : public meSystem
+static bool InitializeEngineSystems(EngineContext* engine, s32 argc, char** argv)
 {
-    void Init(EngineContext*)
-    {
-        ME_PROFILER_INIT();
-    }
-};
-
-void InitializeEngineSystems(EngineContext* engine)
-{
-    meInitMainThreadCommandQueue();
-	InitializeEngineConfig(engine);
+    engine->systemRegistry = MENEW(&engine->engineArena, meSystemRegistry, &engine->engineArena);
     meSystemRegistry& systems = *engine->systemRegistry;
-    meSystemID renderer = systems.Emplace<meRenderSystem, Init<>>();
-    meSystemID assetIndex = systems.Emplace<meAssetIndex, Init<>>();
-    systems.Init(renderer, engine);
 
-	meAssetInitialize(engine);
-	meSceneInitialize(engine);
-	meMaterialInitialize(engine);
-	meTextureInitialize(engine);
-	meMeshInitialize(engine);
-	meShaderInitialize(engine);
-	InitializeEntitySystem(engine);
+    systems.Emplace<meCommandLineSystem, Init<>>(argc, argv);
+    systems.Emplace<meCrashHandlerSystem, Init<meCommandLineSystem>>();
+    systems.Emplace<meLoggerSystem, Init<meCrashHandlerSystem>>();
+    systems.Emplace<meWindowSystem, Init<OnMainThread, meLoggerSystem>>();
+    systems.Emplace<meCommandQueueSystem, Init<OnMainThread>>();
+    systems.Emplace<meConfigSystem, Init<OnMainThread, meWindowSystem, meCommandQueueSystem>>();
 
-	meAssetInitializeLate(engine);
-    systems.Init(assetIndex, engine);
+    // these are all mainthread because our arena allocator isnt threadsafe
+    systems.Emplace<meAssetSetupSystem, Init<OnMainThread, meConfigSystem, meCommandLineSystem>>();
+    systems.Emplace<meScenePoolSystem, Init<OnMainThread>>();
+    systems.Emplace<meMaterialPoolSystem, Init<OnMainThread>>();
+    systems.Emplace<meTexturePoolSystem, Init<OnMainThread>>();
+    systems.Emplace<meMeshPoolSystem, Init<OnMainThread>>();
+    systems.Emplace<meShaderPoolSystem, Init<OnMainThread>>();
+    systems.Emplace<meEntitySystem, Init<OnMainThread, meConfigSystem>>();
+    systems.Emplace<meAssetLoaderSystem, Init<OnMainThread, meAssetSetupSystem, meEntitySystem,
+        meScenePoolSystem, meMaterialPoolSystem, meTexturePoolSystem, meMeshPoolSystem, meShaderPoolSystem>>();
+    systems.Emplace<meAssetIndex, Init<meAssetLoaderSystem>>();
 
-	meSceneInitializeLate(engine);
+    systems.Emplace<meProfilerSystem, Init<meWindowSystem>>();
+    systems.Emplace<meMainThreadNameSystem, Init<OnMainThread, meProfilerSystem>>();
+    // bgfx requires frame submission on the same thread as initialization
+    systems.Emplace<meRenderSystem, Init<OnMainThread, meWindowSystem, meTexturePoolSystem,
+        meMeshPoolSystem, meShaderPoolSystem, meMaterialPoolSystem>>();
+    systems.Emplace<meTransformSystem, Init<meEntitySystem>, Tick<>>();
+    systems.Emplace<meInitialSceneSystem, Init<OnMainThread, meAssetIndex, meRenderSystem>>();
 
-    meSystemID transform = systems.Emplace<meTransformSystem, Init<>, Tick<>>();
-    systems.Init(transform, engine);
+    // 2 temporary threads to do system init, they go away after this scope
+    meTaskManager startupTasks(2);
+    return systems.Init(engine, startupTasks);
 }
 
-void RunEngineTests(EngineContext* engine)
+static void RunEngineTests()
 {
     TestArenaOverflow();
     meRelPtrTests();
@@ -321,34 +331,38 @@ void InitializeEngine(s32 argc, char** argv)
     EngineContext* engine = GetEngineCtx();
     engine->isRunning = true;
 
-    InitializeAllocatorSystem(engine);
-    engine->systemRegistry = MENEW(&engine->engineArena, meSystemRegistry, &engine->engineArena);
-    meSystemID profiler = engine->systemRegistry->Emplace<meProfilerSystem, Init<OnMainThread>>();
-    engine->systemRegistry->Init(profiler, engine);
-    meThreadSetName("Engine Main Thread");
-
-    InitializeCmdLine(argc, argv);
-    meCrashHandlerContext crashHandlerContext = {};
-    crashHandlerContext.isRunningTests = CMDLINE_HAS(ShouldRunTests);
-    meOSInstallUnhandledExceptionHandler(crashHandlerContext);
-
-    if (!InitializeLogger()) return;
-	StringView workingDir = meOSGetWorkingDir();
-	LOG_INFO(App, "Working dir: {}", LogSV(workingDir));
-
-	WindowCreationParams windowCreationParams = {}; // TODO: from config/cmdline?
-	meOSCreateWindow(windowCreationParams, engine);
-
-	InitializeEngineSystems(engine);
-
-    ME_ON_SCOPE_EXIT([](){
-        //engine->assetSystem->assetCompilerJobs.Shutdown();
+    ME_ON_SCOPE_EXIT([engine]()
+    {
+        if (engine->assetSystem && engine->assetSystem->assetTasks)
+        {
+            engine->assetSystem->assetTasks->wait_for_all();
+            engine->assetSystem->assetTasks.reset();
+        }
+        if (engine->renderer)
+        {
+            engine->renderer->Teardown(engine);
+        }
+#if defined(TRACY_ENABLE)
+        if (tracy::IsProfilerStarted())
+        {
+            ME_PROFILER_DISPOSE();
+        }
+#endif
         ShutdownLogger();
     });
 
+    if (!InitializeEngineSystems(engine, argc, argv))
+    {
+        engine->isRunning = false;
+        return;
+    }
+
+    StringView workingDir = meOSGetWorkingDir();
+    LOG_INFO(App, "Working dir: {}", LogSV(workingDir));
+
     if (CMDLINE_HAS(ShouldRunTests))
     {
-        RunEngineTests(engine);
+        RunEngineTests();
         return;
     }
 
@@ -372,8 +386,4 @@ void InitializeEngine(s32 argc, char** argv)
 
     RunEngine(engine);
 	engine->userApp.ActiveCallbacks().shutdownFn(engine);
-    // NOTE: in theory, anything to do with persisted important state should be applied atomically.
-    // So if the engine is written well, we *should* be able to do literally nothing for shutdown.
-    // DeinitializeEngineSystems(engine);
-    ME_PROFILER_DISPOSE();
 }

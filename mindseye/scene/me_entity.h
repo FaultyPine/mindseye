@@ -62,7 +62,10 @@ struct meEntityGlobals
     meEntityPool* entityPool = nullptr;
 };
 
-void InitializeEntitySystem(EngineContext* engine);
+struct meEntitySystem
+{
+    bool Init(EngineContext* engine);
+};
 void DeinitializeEntitySystem(EngineContext* engine);
 meEntityGlobals& GetEntityGlobals();
 

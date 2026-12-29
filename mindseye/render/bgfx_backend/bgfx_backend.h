@@ -15,7 +15,7 @@ struct BgfxRendererBackend : public RendererFrontend
 		const glm::vec2& end,
 		const glm::vec4& color) override;
 
-    void Initialize(EngineContext* engine) override;
+    bool Initialize(EngineContext* engine) override;
     void Teardown(EngineContext* engine) override;
     void* RenderScene(RenderInput* scene) override;
 
