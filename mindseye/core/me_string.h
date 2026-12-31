@@ -46,7 +46,7 @@ String
 	MEAPI explicit operator bool() const { return data && len; }
 	MEAPI char operator[](u32 idx) const { return data[idx]; }
 
-	const char* cstr() const 
+	const char* cstr() const
 	{
 		ME_ASSERT(data[len] == '\0');
 		return data;
@@ -67,7 +67,7 @@ struct StringBuilder
 	enum IsScopedAlloc : bool;
 	MEAPI StringBuilder() = default;
 	MEAPI StringBuilder(
-		meAllocator* allocator, 
+		meAllocator* allocator,
 		u32 initialSize = 1024,
 		IsScopedAlloc isScopedAlloc = IsScopedAlloc(false));
 	MEAPI ~StringBuilder();
@@ -92,13 +92,13 @@ StringView
 	MEAPI bool operator == (const StringView& sv) const;
 	MEAPI bool operator != (const StringView& sv) const;
 	explicit operator bool() const
-	{ 
+	{
 		return data != nullptr && len > 0;
 	}
-	char& operator[](u64 idx) 
+	char& operator[](u64 idx)
 	{
 		ME_ASSERT(idx < len);
-		return data[idx]; 
+		return data[idx];
 	}
 
 	// for strings, subspans that exceed the string length get silently clamped
@@ -109,7 +109,7 @@ StringView
     }
 	// for strings, subspans that exceed the string length get silently clamped
     StringView OffsetView(u64 offset, u64 len) const
-    { 
+    {
         return {data + offset, this->len < len ? this->len : len};
     }
 	static StringView FromSpan(const meSpan& span)
@@ -121,7 +121,7 @@ StringView
 		return meSpan(data, len);
 	}
 
-	const char* cstr() const 
+	const char* cstr() const
 	{
 		ME_ASSERT(data[len] == '\0');
 		return data;
@@ -137,7 +137,7 @@ enum StringOpFlags_Enum
 	StringOpFlags_IdxAfterNeedle = NTH_BIT(1),
 };
 
-template <u64 N> 
+template <u64 N>
 constexpr StringView STRING_LIT(const char (&strlit)[N]) { return StringView{(char*)strlit, N-1}; }
 
 #define STRING_VAARGS(str) (s32)str.len, str.data
@@ -147,7 +147,7 @@ bool IsWhitespace(char c);
 bool IsDigit(char c);
 
 MEAPI bool StringCopy(
-	StringView dst, 
+	StringView dst,
 	StringView src);
 
 // returns -1 when needle isn't in haystack.
@@ -159,19 +159,19 @@ MEAPI s32 FindInString(
 
 constexpr s32 ConstexprStrstr(StringView haystack, StringView needle)
 {
-	if (!needle.data || !needle.len || *needle.data == '\0') 
+	if (!needle.data || !needle.len || *needle.data == '\0')
 	{
 		return -1;
 	}
 	u64 maxLen = haystack.len - needle.len;
 	for (u64 haystackIdx = 0; haystackIdx <= maxLen; haystackIdx++)
 	{
-		if (haystack.data[haystackIdx] == *needle.data) 
+		if (haystack.data[haystackIdx] == *needle.data)
 		{
 			u64 h_idx = haystackIdx;
 			u64 n_idx = 0;
-			
-			while (h_idx < haystack.len && n_idx < needle.len && haystack.data[h_idx] == needle.data[n_idx]) 
+
+			while (h_idx < haystack.len && n_idx < needle.len && haystack.data[h_idx] == needle.data[n_idx])
 			{
 				h_idx++;
 				n_idx++;
@@ -194,60 +194,60 @@ MEAPI s32 FindInStringRev(
 
 // invert meaning this eats anything except the given char
 MEAPI StringView EatChars(
-	StringView str, 
-	StringView chars, 
+	StringView str,
+	StringView chars,
 	bool invert = false);
 StringView inline EatChars(
-	StringView str, 
-	char c, 
+	StringView str,
+	char c,
 	bool invert = false)
 {
 	return EatChars(str, StringView(&c, 1), invert);
 }
 // invert meaning this eats anything except the given char
 MEAPI u32 EatCharsOffset(
-	StringView str, 
-	StringView chars, 
+	StringView str,
+	StringView chars,
 	bool invert = false);
 MEAPI inline u32 EatCharsOffset(
-	StringView str, 
-	char c, 
+	StringView str,
+	char c,
 	bool invert = false)
 {
 	return EatCharsOffset(str, StringView(&c, 1), invert);
 }
 
 MEAPI StringView StringTrim(
-	StringView str, 
+	StringView str,
 	StringView chars);
 
 // flags = bitfield of StringCompareFlags
 MEAPI bool StringCompare(
-	StringView str1, 
-	StringView str2, 
+	StringView str1,
+	StringView str2,
 	StringOpFlags flags = StringOpFlags(0));
 
 MEAPI u64 CStringLength(
 	const char* str);
 
 MEAPI StringView StringFromCString(
-	const char* str, 
+	const char* str,
 	u32 strLen = (u32)-1);
 
 MEAPI const char* CStringFromString(
-	StringView str, 
+	StringView str,
 	meAllocator* allocator);
 
 MEAPI u64 wcharToNarrow(
-	const wchar_t* src, 
-	char * dest, 
+	const wchar_t* src,
+	char* dest,
 	u64 destLen);
 
 // I.E. start on (, scan until matching balanced ) appears
 // str[0] must be == opening
 MEAPI StringView ScanForBalancedChar(
-	StringView str, 
-	char opening, 
+	StringView str,
+	char opening,
 	char closing);
 
 MEAPI char ToLower(char c);

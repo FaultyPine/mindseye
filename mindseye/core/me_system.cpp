@@ -27,7 +27,7 @@ bool meExecuteTaskGraphFromDependencies(
     auto flushTasks = [&execGraph, &failed](meTaskManager& tasks, meTaskGraph& graph) -> bool
     {
         tasks.Submit(graph);
-        if (!tasks.Wait(graph, 4 * 1000))
+        if (!tasks.Wait(graph, AmIBeingDebugged() ? UINT_MAX : 4 * 1000))
         {
             LOG_ERROR(Systems, "Timed out waiting for tasks");
             return false;

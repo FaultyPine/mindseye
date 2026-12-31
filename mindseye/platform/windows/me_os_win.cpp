@@ -1354,3 +1354,17 @@ bool AmIBeingDebugged()
 {
 	return IsDebuggerPresent();
 }
+
+u64 CStringToWide(const char* src, wchar_t* dest, u32 destLen)
+{
+    if (!destLen)
+    {
+        return 0;
+    }
+    int wideLen = MultiByteToWideChar(CP_UTF8, 0, src, -1, nullptr, 0);
+    if (wideLen == 0)
+    {
+        return 0;
+    }
+    return MultiByteToWideChar(CP_UTF8, 0, src, -1, dest, wideLen);
+}

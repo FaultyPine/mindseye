@@ -218,3 +218,7 @@ struct meMemoryMappedFile : public OSFileReference
 	void* mappingHandle = nullptr;
 #endif
 };
+
+// ── Misc ────────────────────────────────────────────────────────────────
+
+u64 CStringToWide(const char* src, wchar_t* dest, u32 destLen);

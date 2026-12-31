@@ -1,6 +1,7 @@
 #include "core/me_profile.h"
 
 #include "me_thread.h"
+#include "platform/me_os.h"
 #include "core/me_defines.h"
 
 bool meMainThreadNameSystem::Init(EngineContext*)
@@ -11,17 +12,24 @@ bool meMainThreadNameSystem::Init(EngineContext*)
 
 #ifdef _WIN32
 //#include <windows.h> // pch
+#include <processthreadsapi.h>
+#include <windows.h>
 
-#pragma pack(push,8)
-typedef struct tagTHREADNAME_INFO
+HRESULT SetThreadName(DWORD threadId, const char* threadName)
 {
-	DWORD dwType; // Must be 0x1000.
-	LPCSTR szName; // Pointer to name (in user addr space).
-	DWORD dwThreadID; // Thread ID (-1=caller thread).
-	DWORD dwFlags; // Reserved for future use, must be zero.
-} THREADNAME_INFO;
-#pragma pack(pop)
-
+    if (!threadName) return E_INVALIDARG;
+    HANDLE thread = OpenThread(THREAD_SET_LIMITED_INFORMATION, FALSE, threadId);
+    if (!thread)
+    {
+        return HRESULT_FROM_WIN32(GetLastError());
+    }
+    constexpr u32 bufLen = 256;
+    wchar_t wideThreadName[bufLen];
+    CStringToWide(threadName, wideThreadName, bufLen);
+    HRESULT hr = SetThreadDescription(thread, wideThreadName);
+    CloseHandle(thread);
+    return hr;
+}
 
 void meThreadSetName(uint32_t dwThreadID, const char* threadName)
 {
@@ -30,24 +38,13 @@ void meThreadSetName(uint32_t dwThreadID, const char* threadName)
     {
         tracy::SetThreadName(threadName);
     }
-	#else
-	THREADNAME_INFO info;
-	info.dwType = 0x1000;
-	info.szName = threadName;
-	info.dwThreadID = dwThreadID;
-	info.dwFlags = 0;
-	__try
-	{
-		RaiseException( MS_VC_EXCEPTION, 0, sizeof(info)/sizeof(ULONG_PTR), (ULONG_PTR*)&info );
-	}
-	__except(EXCEPTION_EXECUTE_HANDLER)
-	{
-	}
 	#endif
+    SetThreadName(dwThreadID, threadName);
 }
+
 void meThreadSetName(const char* threadName)
 {
-    meThreadSetName(GetCurrentThreadId(),threadName);
+    meThreadSetName(GetCurrentThreadId() ,threadName);
 }
 
 void meThreadSleep(u32 milliseconds)

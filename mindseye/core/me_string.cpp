@@ -23,14 +23,14 @@
 //STATIC_ASSERT(offsetof(meSpan, size) == sizeof(meSpan::data));
 
 
-bool StringView::operator==(const StringView& sv) const 
+bool StringView::operator==(const StringView& sv) const
 {
     return sv.len == this->len && ME_MEMCMP(this->data, sv.data, sv.len) == 0;
 }
 
 bool StringView::operator != (const StringView& sv) const
 {
-    return !operator==(sv);    
+    return !operator==(sv);
 }
 
 bool String::operator==(const String& s) const
@@ -218,13 +218,13 @@ void String::CopyOf(const StringView& str, meAllocator* allocator)
 	StringCopy(*this, str);
 }
 
-StringView String::OffsetView(size_t offset, size_t len) 
-{ 
+StringView String::OffsetView(size_t offset, size_t len)
+{
     return {(char*)data + offset, this->len < len ? this->len : len};
 }
 
-StringView String::OffsetView(size_t offset) 
-{ 
+StringView String::OffsetView(size_t offset)
+{
     offset = offset > len ? len : offset;
     return {(char*)data + offset, len - offset};
 }
@@ -242,7 +242,7 @@ size_t CStringLength(const char* str)
 {
 	if (!str) return 0;
     size_t len = 0;
-    while (str[len] != '\0') 
+    while (str[len] != '\0')
     {
         len++;
     }
@@ -257,7 +257,7 @@ StringView StringFromCString(const char* str, u32 strLen)
 }
 
 const char* CStringFromString(
-	StringView str, 
+	StringView str,
 	meAllocator* allocator)
 {
 	const char* cstr = MEALLOC(allocator, str.len + 1);
@@ -274,12 +274,12 @@ bool StringCopy(StringView dst, StringView src)
 }
 
 s32 FindInString(
-	StringView haystack, 
-	StringView needle, 
+	StringView haystack,
+	StringView needle,
 	u32 offset,
 	StringOpFlags flags)
 {
-    if (!needle.data || !needle.len || *needle.data == '\0') 
+    if (!needle.data || !needle.len || *needle.data == '\0')
     {
 		return -1;
     }
@@ -316,7 +316,7 @@ s32 FindInStringRev(
 	u32 offsetFromBack,
 	StringOpFlags flags)
 {
-	if (!needle.data || !needle.len || *needle.data == '\0') 
+	if (!needle.data || !needle.len || *needle.data == '\0')
     {
 		return -1;
     }
@@ -401,8 +401,8 @@ StringView StringTrim(StringView str, StringView chars)
 }
 
 bool StringCompare(
-	StringView str1, 
-	StringView str2, 
+	StringView str1,
+	StringView str2,
 	StringOpFlags flags)
 {
     if (str1.len != str2.len) return false;
@@ -425,10 +425,10 @@ bool StringCompare(
 
 char ToLower(char c)
 {
-    if (c >= 'A' && c <= 'Z') 
+    if (c >= 'A' && c <= 'Z')
     {
         return c + 32;
-    } else 
+    } else
     {
         return c;
     }
@@ -444,11 +444,11 @@ void ToLower(StringView str)
 
 char ToUpper(char c)
 {
-	if (c >= 'a' && c <= 'z') 
+	if (c >= 'a' && c <= 'z')
 	{
         return c - 32;
-    } 
-	else 
+    }
+	else
 	{
         return c;
     }
@@ -558,7 +558,7 @@ StringView ScanForBalancedChar(StringView str, char opening, char closing)
 }
 
 StringBuilder::StringBuilder(
-	meAllocator* allocator, 
+	meAllocator* allocator,
 	u32 initialSize,
 	IsScopedAlloc isScopedAlloc)
 {
@@ -612,8 +612,8 @@ void StringBuilder::Append(StringView str)
 
 // yoinked from raylib
 const char* InternalStringFormat(
-	const char *text, 
-	va_list* args, 
+	const char *text,
+	va_list* args,
 	s32& numBytesWritten,
 	meAllocator* allocator = nullptr)
 {
@@ -683,7 +683,7 @@ s32 StringFormatIntoBuf(meSpan backingBuffer, const char *text, ...)
 }
 
 StringView StringFormatNew(
-	meAllocator* allocator, 
+	meAllocator* allocator,
 	const char *text, ...)
 {
 	char backing[MAX_TEXT_BUFFER_LENGTH];
@@ -720,11 +720,11 @@ bool IsDigit(char c)
 s32 StringParseInt32(StringView& str)
 {
     if (!str.data || str.len == 0) return 0;
-    
+
     str = EatChars(str, STRING_LIT(" "));
-    
+
     if (str.len == 0) return 0;
-    
+
     // Check for sign
     bool negative = false;
     if (str.data[0] == '-')
@@ -736,11 +736,11 @@ s32 StringParseInt32(StringView& str)
     {
         str = str.OffsetView(1);
     }
-    
+
     if (str.len == 0) return 0;
-    
+
     s32 result = 0;
-    
+
     u64 i = 0;
     for (;i < str.len && IsDigit(str.data[i]); i++)
     {
@@ -753,39 +753,39 @@ s32 StringParseInt32(StringView& str)
 u32 StringParseUInt32(StringView& str)
 {
     if (!str.data || str.len == 0) return 0;
-    
+
     str = EatChars(str, STRING_LIT(" "));
-    
+
     if (str.len == 0) return 0;
-    
+
     // Skip optional '+' sign
     if (str.data[0] == '+')
     {
         str = str.OffsetView(1);
     }
-    
+
     if (str.len == 0) return 0;
-    
+
     u32 result = 0;
-    
+
     u64 i = 0;
     for (; i < str.len && IsDigit(str.data[i]); i++)
     {
         result = result * 10 + (str.data[i] - '0');
     }
     str = str.OffsetView(i);
-    
+
     return result;
 }
 
 s64 StringParseInt64(StringView& str)
 {
     if (!str.data || str.len == 0) return 0;
-    
+
     str = EatChars(str, STRING_LIT(" "));
-    
+
     if (str.len == 0) return 0;
-    
+
     // Check for sign
     bool negative = false;
     if (str.data[0] == '-')
@@ -797,57 +797,57 @@ s64 StringParseInt64(StringView& str)
     {
         str = str.OffsetView(1);
     }
-    
+
     if (str.len == 0) return 0;
-    
+
     s64 result = 0;
-    
+
     u64 i = 0;
     for (; i < str.len && IsDigit(str.data[i]); i++)
     {
         result = result * 10 + (str.data[i] - '0');
     }
     str = str.OffsetView(i);
-    
+
     return negative ? -result : result;
 }
 
 u64 StringParseUInt64(StringView& str)
 {
     if (!str.data || str.len == 0) return 0;
-    
+
     str = EatChars(str, STRING_LIT(" "));
-    
+
     if (str.len == 0) return 0;
-    
+
     // Skip optional '+' sign
     if (str.data[0] == '+')
     {
         str = str.OffsetView(1);
     }
-    
+
     if (str.len == 0) return 0;
-    
+
     u64 result = 0;
-    
+
     u64 i = 0;
     for (; i < str.len && IsDigit(str.data[i]); i++)
     {
         result = result * 10 + (str.data[i] - '0');
     }
     str = str.OffsetView(i);
-    
+
     return result;
 }
 
 float StringParseFloat(StringView& str)
 {
     if (!str.data || str.len == 0) return 0.0f;
-    
+
     str = EatChars(str, STRING_LIT(" "));
-    
+
     if (str.len == 0) return 0.0f;
-    
+
     // Check for sign
     bool negative = false;
     if (str.data[0] == '-')
@@ -859,9 +859,9 @@ float StringParseFloat(StringView& str)
     {
         str = str.OffsetView(1);
     }
-    
+
     if (str.len == 0) return 0.0f;
-    
+
     // Check for special values
     if (str.len >= 3)
     {
@@ -871,7 +871,7 @@ float StringParseFloat(StringView& str)
         {
             return negative ? -INFINITY : INFINITY;
         }
-        
+
         if ((str.data[0] == 'n' || str.data[0] == 'N') &&
             (str.data[1] == 'a' || str.data[1] == 'A') &&
             (str.data[2] == 'n' || str.data[2] == 'N'))
@@ -879,24 +879,24 @@ float StringParseFloat(StringView& str)
             return NAN;
         }
     }
-    
+
     // Parse the number using float precision throughout
     float result = 0.0f;
     u64 i = 0;
-    
+
     // Parse integer part
     while (i < str.len && IsDigit(str.data[i]))
     {
         result = result * 10.0f + (float)(str.data[i] - '0');
         i++;
     }
-    
+
     // Parse fractional part
     if (i < str.len && str.data[i] == '.')
     {
         i++;
         float divisor = 10.0f;
-        
+
         while (i < str.len && IsDigit(str.data[i]))
         {
             result += (float)(str.data[i] - '0') / divisor;
@@ -904,12 +904,12 @@ float StringParseFloat(StringView& str)
             i++;
         }
     }
-    
+
     // Parse exponent
     if (i < str.len && (str.data[i] == 'e' || str.data[i] == 'E'))
     {
         i++;
-        
+
         bool expNegative = false;
         if (i < str.len && str.data[i] == '-')
         {
@@ -920,16 +920,16 @@ float StringParseFloat(StringView& str)
         {
             i++;
         }
-        
+
         s32 exponent = 0;
         while (i < str.len && IsDigit(str.data[i]))
         {
             exponent = exponent * 10 + (str.data[i] - '0');
             i++;
         }
-        
+
         if (expNegative) exponent = -exponent;
-        
+
         // Apply exponent using float arithmetic
         float multiplier = 1.0f;
         if (exponent > 0)
@@ -946,11 +946,11 @@ float StringParseFloat(StringView& str)
                 multiplier /= 10.0f;
             }
         }
-        
+
         result *= multiplier;
     }
     str = str.OffsetView(i);
-    
+
     return negative ? -result : result;
 }
 
@@ -958,11 +958,11 @@ float StringParseFloat(StringView& str)
 double StringParseDouble(StringView& str)
 {
     if (!str.data || str.len == 0) return 0.0;
-    
+
     str = EatChars(str, STRING_LIT(" "));
-    
+
     if (str.len == 0) return 0.0;
-    
+
     // Check for sign
     bool negative = false;
     if (str.data[0] == '-')
@@ -974,9 +974,9 @@ double StringParseDouble(StringView& str)
     {
         str = str.OffsetView(1);
     }
-    
+
     if (str.len == 0) return 0.0;
-    
+
     // Check for special values
     if (str.len >= 3)
     {
@@ -986,7 +986,7 @@ double StringParseDouble(StringView& str)
         {
             return negative ? -INFINITY : INFINITY;
         }
-        
+
         if ((str.data[0] == 'n' || str.data[0] == 'N') &&
             (str.data[1] == 'a' || str.data[1] == 'A') &&
             (str.data[2] == 'n' || str.data[2] == 'N'))
@@ -994,40 +994,40 @@ double StringParseDouble(StringView& str)
             return NAN;
         }
     }
-    
+
     // Parse the number
     double result = 0.0;
     u64 i = 0;
-    
+
     // Parse integer part
     while (i < str.len && IsDigit(str.data[i]))
     {
         result = result * 10.0 + (str.data[i] - '0');
         i++;
     }
-    
+
     // Parse fractional part
     if (i < str.len && str.data[i] == '.')
     {
         i++;
         double fraction = 0.0;
         double divisor = 10.0;
-        
+
         while (i < str.len && IsDigit(str.data[i]))
         {
             fraction += (str.data[i] - '0') / divisor;
             divisor *= 10.0;
             i++;
         }
-        
+
         result += fraction;
     }
-    
+
     // Parse exponent
     if (i < str.len && (str.data[i] == 'e' || str.data[i] == 'E'))
     {
         i++;
-        
+
         bool expNegative = false;
         if (i < str.len && str.data[i] == '-')
         {
@@ -1038,16 +1038,16 @@ double StringParseDouble(StringView& str)
         {
             i++;
         }
-        
+
         s32 exponent = 0;
         while (i < str.len && IsDigit(str.data[i]))
         {
             exponent = exponent * 10 + (str.data[i] - '0');
             i++;
         }
-        
+
         if (expNegative) exponent = -exponent;
-        
+
         // Apply exponent
         double multiplier = 1.0;
         if (exponent > 0)
@@ -1064,7 +1064,7 @@ double StringParseDouble(StringView& str)
                 multiplier /= 10.0;
             }
         }
-        
+
         result *= multiplier;
     }
     str = str.OffsetView(i);
