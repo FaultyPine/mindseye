@@ -226,7 +226,7 @@ bool meAssetSetupSystem::Init(EngineContext* engine)
 	else
 	{
 		String rootResDir = meAssetGetProjectRootResourceDir(engine);
-		meAssetSetResourceDir(rootResDir ? StringView(rootResDir) : meOSGetWorkingDir());
+		meAssetSetResourceDir(rootResDir ? StringView(rootResDir) : meOSGetExeFileFolder());
 	}
 	engine->assetSystem->assetTasks = std::make_unique<meTaskManager>(NUM_ASSET_COMPILER_THREADS, std::make_shared<NamedWorkerInterface>(STRING_LIT("Asset Compiler Worker")));
     return true;

@@ -44,9 +44,6 @@ So, there are 3 registries that dicatate the life of an entity:
 ### Current focus
 - better entity/transform support for gltf imports (VirtualCity)
   - most important part is parent/child entity transform hierarchy
-  - creating formal Systems concept, with registry for game world and one for assets
-    - all engine systems should eventually become "meSystem"s. They don't need to use ECS, it just allows them to opt into init-time explicit dependencies (therefore multithreaded init), and ticks (again with explicit dependencies)
-      - BOOKMARK: make rendering/profiler/assetindex into systems with init dependencies so they init multithreaded which should speed up boot time
     - ECS TODO: entt storage mixin, that calls a validation function on every component access/modify function. We use our storage mixin in the registry, then create permissions bitsets for ro/rw, and set those based on the Systems declared dependencies before a system is about to init or tick
 ============================
 

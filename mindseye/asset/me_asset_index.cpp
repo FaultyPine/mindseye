@@ -238,8 +238,8 @@ bool meAssetIndex::Init(EngineContext* engine)
 		DynArray<OSFileReference> dataFiles = DynArrayCreate<OSFileReference>(GetTLScratch(), 500);
 		if (!meFsRecursiveDirectoryWalk(dataDirectory, dataFiles, meAssetSystemGet().assetTasks.get()))
 		{
+		    // failing to discover ALL data files isn't necessarily fatal, there may have just been a couple outliers with unsupport unicode names, or locks on them or something
 			LOG_ERROR(AssetIndex, "Failed to discover all data files from data dir {}", LogSV(dataDir));
-            return false;
 		}
 		u32 numAssetsDiscovered = 0;
 		// discover asset files

@@ -230,37 +230,39 @@ bool meConfigSystem::Init(EngineContext* engine)
         }
         // "userApp" referring to a program that uses the mindseye engine
 		StringView projectConfigFile = engine->userConfig.projectRootConfigFile;
-		String appConfigPathAbs = meOSResolveRelativeToAbsPath(GetTLScratch(), projectConfigFile);
-        result = {};
-		deserializeCtx = {};
-		deserializeCtx.typeDesc = &TD_MEAPPCONFIG;
-		deserializeCtx.allocator = &engine->engineArena;
-		deserializeCtx.dest = SPAN_FROM(engine->appConfig);
-		deserializeCtx.outResult = &result;
-		DeserializeFromFileBlocking(appConfigPathAbs, deserializeCtx);
-        if (result.result != meSerializeResult::ResultType::SER_SUCCESS)
-        {
-            LOG_WARN(App, "failed to deserialize app config!");
-            return false;
-        }
+		if (projectConfigFile)
+		{
+    		String appConfigPathAbs = meOSResolveRelativeToAbsPath(GetTLScratch(), projectConfigFile);
+            result = {};
+    		deserializeCtx = {};
+    		deserializeCtx.typeDesc = &TD_MEAPPCONFIG;
+    		deserializeCtx.allocator = &engine->engineArena;
+    		deserializeCtx.dest = SPAN_FROM(engine->appConfig);
+    		deserializeCtx.outResult = &result;
+    		DeserializeFromFileBlocking(appConfigPathAbs, deserializeCtx);
+            if (result.result != meSerializeResult::ResultType::SER_SUCCESS)
+            {
+                LOG_WARN(App, "failed to deserialize app config!");
+                return false;
+            }
+		}
 
         if (engine->appConfig.appName)
         {
             LOG_INFO(App, "Loaded project: {}", LogSV(engine->appConfig.appName));
+            StringView exeFolder = meOSGetExeFileFolder();
+            String userAppDllPath = StringFormatTmp("%.*s/%.*s-1.dll",
+                STRING_VAARGS(exeFolder), STRING_VAARGS(engine->appConfig.appName));
+            engine->userApp.pendingSlot = 0;
+    		void* gameLib = LoadDynamicLibrary(userAppDllPath.cstr());
+    		if (!gameLib)
+    		{
+    			LOG_ERROR(App, "Failed to load game library {}", LogSV(userAppDllPath));
+    		}
+            engine->userApp.slots[0].dllHandle = gameLib;
+            engine->userApp.activeSlot = 0;
+            engine->userApp.dllCounter = 1;
         }
-        StringView exeFolder = meOSGetExeFileFolder();
-        String userAppDllPath = StringFormatTmp("%.*s/%.*s-1.dll",
-            STRING_VAARGS(exeFolder), STRING_VAARGS(engine->appConfig.appName));
-        engine->userApp.pendingSlot = 0;
-		void* gameLib = LoadDynamicLibrary(userAppDllPath.cstr());
-		if (!gameLib)
-		{
-			LOG_ERROR(App, "Failed to load game library {}", LogSV(userAppDllPath));
-            return false;
-		}
-        engine->userApp.slots[0].dllHandle = gameLib;
-        engine->userApp.activeSlot = 0;
-        engine->userApp.dllCounter = 1;
 	}
     return true;
 }
@@ -296,7 +298,7 @@ static bool InitializeEngineSystems(EngineContext* engine, s32 argc, char** argv
     systems.Emplace<meRenderSystem, Init<OnMainThread, meWindowSystem, meTexturePoolSystem,
         meMeshPoolSystem, meShaderPoolSystem, meMaterialPoolSystem>>();
     systems.Emplace<meTransformSystem, Init<meEntitySystem>, Tick<>>();
-    systems.Emplace<meInitialSceneSystem, Init<OnMainThread, meAssetIndex, meRenderSystem>>();
+    systems.Emplace<meInitialSceneSystem, Init<OnMainThread, meAssetLoaderSystem, meAssetIndex, meRenderSystem>>();
 
     // 2 temporary threads to do system init, they go away after this scope
     meTaskManager startupTasks(2, std::make_unique<NamedWorkerInterface>(STRING_LIT("Startup Worker")));
