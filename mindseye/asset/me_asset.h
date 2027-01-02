@@ -244,7 +244,6 @@ meAsset
 // and allowing users to select any asset type for one of these fields is just asking for trouble
 // TODO: maybe a simpler way is to have the asset type in the reflection macro like MEREFLECT(Mesh) or something. We could make an asset reference without a valid asset type tag a compile error.
 template <meAssetType AssetTypeV>
-struct MEREFLECT(type, Serializer=meAssetSerializerFn, Deserializer=meAssetDeserializerFn, Equals=meAssetEqualsFn)
 meTypedAsset : public meAsset
 {
     static constexpr meAssetType AssetType = AssetTypeV;

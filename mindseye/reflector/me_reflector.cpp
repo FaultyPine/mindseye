@@ -818,8 +818,14 @@ void OnFindInterestingDecl(CXCursor cr, CXCursor parent, CXClientData clientData
         StoreReflectedTypeInfo(parent, ctx, macroContents);
         if (parentKind == CXCursor_ClassTemplate)
         {
-            clang_visitChildren(parent, +[](CXCursor child, CXCursor, CXClientData data)
+            clang_visitChildren(parent, +[](CXCursor child, CXCursor parent, CXClientData data)
             {
+                if (child.kind == CXCursor_CXXBaseSpecifier)
+                {
+                    auto& ctx = *static_cast<ClangParsingContext*>(data);
+                    InheritCallbacks(*GetReflectedType(parent, ctx.allocator, ctx), clang_getCursorType(child), ctx);
+                    return CXChildVisit_Continue;
+                }
                 VisitStructureFields(child, data);
                 return CXChildVisit_Continue;
             }, clientData);
