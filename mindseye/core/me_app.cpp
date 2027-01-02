@@ -188,7 +188,7 @@ void RunEngine(EngineContext* engine)
 
 StringView meUserConfigWritePath()
 {
-    meFsFolder folder = meOSGetWorkingDir();
+    meFsFolder folder = meOSGetWorkingDir(); // TODO: should be appdata/local or Documents or something
     return StringFormatTmp(STRING_FMT "/%s", STRING_VAARGS(folder), ME_USERCONFIG_FILENAME);
 }
 
@@ -229,7 +229,7 @@ bool meConfigSystem::Init(EngineContext* engine)
             return false;
         }
         // "userApp" referring to a program that uses the mindseye engine
-		StringView projectConfigFile = engine->userConfig.projectRootConfigFile;
+		StringView projectConfigFile = engine->userConfig.defaultProjectFile;
 		if (projectConfigFile)
 		{
     		String appConfigPathAbs = meOSResolveRelativeToAbsPath(GetTLScratch(), projectConfigFile);

@@ -48,10 +48,9 @@ bool DrawAssetField(
 	const meTypeDescriptor* parentType = nullptr,
 	AssetEditorContext* ctx = nullptr);
 
-using EditorSaveFn = void (*)(void* data);
 bool DrawEditorWindow(
     const char* title,
     bool& open,
     const meTypeDescriptor& type,
     void* data,
-    EditorSaveFn save = nullptr);
+    std::function<void(void*)> save = {});

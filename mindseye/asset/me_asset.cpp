@@ -199,7 +199,7 @@ void ScopedAssetOpaqueLockW::InitLoadedRuntime()
 
 String meAssetGetProjectRootResourceDir(EngineContext* engine)
 {
-	StringView userAppConfigFile = engine->userConfig.projectRootConfigFile;
+	StringView userAppConfigFile = engine->userConfig.defaultProjectFile;
 	if (userAppConfigFile)
 	{
 		String userAppConfigPathAbs = meOSResolveRelativeToAbsPath(GetTLScratch(), userAppConfigFile);

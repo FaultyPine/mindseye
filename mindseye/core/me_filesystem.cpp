@@ -213,3 +213,12 @@ bool meFsRecursiveDirectoryWalk(
 	}
 	return success;
 }
+
+
+
+String meFsEnsurePathHasThisExtension(String path, StringView extension)
+{
+    s32 firstDot = FindInString(path, STRING_LIT("."));
+    StringView noExtStr = firstDot != -1 ? path.OffsetView(firstDot) : path.OffsetView();
+    return StringFormatTmp(STRING_FMT "." STRING_FMT, STRING_VAARGS(noExtStr), STRING_VAARGS(extension));
+}

@@ -157,7 +157,7 @@ static bool BeginEditorWindow(
     const char* title,
     bool& open,
     ImVec2 size,
-    EditorSaveFn save,
+    std::function<void(void*)> save,
     void* data)
 {
 	ImGui::SetNextWindowSize(size, ImGuiCond_FirstUseEver);
@@ -183,7 +183,7 @@ bool DrawEditorWindow(
     bool& open,
     const meTypeDescriptor& type,
     void* data,
-    EditorSaveFn save)
+    std::function<void(void*)> save)
 {
 	if (!BeginEditorWindow(title, open, ImVec2(600, 300), save, data))
 	{
@@ -218,7 +218,7 @@ bool meAssetEditorTick(AssetEditorContext& ctx)
 		return false;
 	}
 
-	EditorSaveFn save = nullptr;
+	std::function<void(void*)> save = {};
 	for (auto& [asset, dirty] : ctx.dirtyAssets)
 	{
 		if (dirty)

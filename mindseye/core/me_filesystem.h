@@ -46,6 +46,8 @@ MEAPI StringView msFsGetDirFromPath(StringView path);
 
 MEAPI void meFsNormalizePathSeperators(StringView str);
 
+MEAPI String meFsEnsurePathHasThisExtension(String path, StringView extension);
+
 // looks for the given file
 // first, tries the file string itself
 // if the file string isn't a relative path, tries looking in current working dir

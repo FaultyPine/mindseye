@@ -1,3 +1,4 @@
+#include "core/containers/dynarray.h"
 #include "core/containers/me_span.h"
 #include "core/me_defines.h"
 #include "core/me_log.h"
@@ -305,32 +306,20 @@ static void DrawAssetInspector(EditorContext& editor, InspectorWindow& inspector
 
 
 template <typename T>
-void saveConfigFn(void* data)
+void saveConfigFn(
+    T data,
+    const meFsPath& destTmp)
 {
     meTaskGraph task = meTaskGraph::Create();
-    task.emplace([data](){
-        T* config = (T*)data;
-        String projectPath = {};
-        StringView configDestPath = {};
-        if constexpr (std::is_same_v<T, meAppConfig>)
+    meFsPath dest = destTmp; // copy here since we pass a reference in and we need the task to own that memory
+    task.emplace([data, dest](){
+        String configDestPath = dest;
+        if (!configDestPath)
         {
-            StringView projectConfigFile = GetEngineCtx()->userConfig.projectRootConfigFile;
-            if (projectConfigFile.len)
-            {
-                projectPath = meOSResolveRelativeToAbsPath(GetTLScratch(), projectConfigFile);
-            }
-            if (!projectPath)
-            {
-                QueueBasicNotification(STRING_LIT("Set a valid project config path in User Settings"), ImGuiToastType::Error);
-                return;
-            }
-            configDestPath = projectPath;
+            QueueBasicNotification(STRING_LIT("Invalid project config path"), ImGuiToastType::Error);
+            return;
         }
-        else if constexpr (std::is_same_v<T, meUserConfig>)
-        {
-            configDestPath = meUserConfigWritePath();
-        }
-        bool saved = SerializeToFileBlocking(configDestPath, SPAN_FROM(*config), meTypeDescriptorFind<T>());
+        bool saved = SerializeToFileBlocking(configDestPath, SPAN_FROM(data), meTypeDescriptorFind<T>());
         if (saved)
         {
             QueueBasicNotification(STRING_LIT("Successfully saved config"), ImGuiToastType::Success);
@@ -386,9 +375,24 @@ void meEditorTick(EngineContext* engine)
 	{
     	if (ImGui::BeginMenu("Project"))
     	{
-            if (ImGui::MenuItem("Project Settings"))
+            if (ImGui::MenuItem("New"))
             {
-                editor.showProjectSettings = true;
+                meFsPath newProjectPath = {};
+                while (!FilesystemPathPicker("Select the folder, and specify a (file) name for the new project", newProjectPath) || !newProjectPath)
+                {}
+                newProjectPath = meFsPath(meFsEnsurePathHasThisExtension(newProjectPath, STRING_LIT("config")));
+                meFsFolder newProjectFolder = msFsGetDirFromPath(newProjectPath);
+                meAppConfig newProjectConfig = {};
+                newProjectConfig.appName = STRING_LIT("Unnamed Project");
+                newProjectConfig.resourcesDir = StringFormatTmp(STRING_FMT "/data", STRING_VAARGS(newProjectFolder));
+                saveConfigFn<meAppConfig>(newProjectConfig, newProjectPath);
+            }
+            if (ImGui::MenuItem("Edit Settings"))
+            {
+                if (!FilesystemPathPicker("Select the project config file to edit", editor.editProjectSettingsPath, NTH_BIT(meFilePickerFlags_FileMustExist)))
+                {
+                    LOG_WARN(Editor, "Picked bad project config path");
+                }
             }
             if (ImGui::MenuItem("User settings"))
             {
@@ -505,15 +509,29 @@ void meEditorTick(EngineContext* engine)
 	}
 	ImGui::PopStyleVar();
 
-	if (editor.showProjectSettings)
+	if (editor.editProjectSettingsPath)
 	{
         meTypeDescriptor* type = meTypeDescriptorFind<meAppConfig>();
-  		DrawEditorWindow("Project Settings", editor.showProjectSettings, *type, &engine->appConfig, saveConfigFn<meAppConfig>);
+        bool shouldShowWindow = true;
+        // BOOKMARK: engine->appconfig isnt' the right thing to edit here. We need to edit the file content at editProjectSettingsPath
+        // so maybe store a shared span in EditorContext? Ideally the asset system could "load" the "asset" from this file and we access it there....
+  		DrawEditorWindow("Project Settings", shouldShowWindow, *type, &engine->appConfig, [configDestPath = editor.editProjectSettingsPath](void* data)
+	    {
+			saveConfigFn<meAppConfig>(*(meAppConfig*)data, configDestPath);
+		});
+        if (!shouldShowWindow)
+        {
+            editor.editProjectSettingsPath = {};
+        }
 	}
 	if (editor.showUserSettings)
 	{
+    	meFsPath configDestPath = meUserConfigWritePath();
     	meTypeDescriptor* type = meTypeDescriptorFind<meUserConfig>();
-  		DrawEditorWindow("User Settings", editor.showUserSettings, *type, &engine->userConfig, saveConfigFn<meUserConfig>);
+  		DrawEditorWindow("User Settings", editor.showUserSettings, *type, &engine->userConfig, [configDestPath](void* data)
+	    {
+			saveConfigFn<meUserConfig>(*(meUserConfig*)data, configDestPath);
+		});
 	}
 }
 

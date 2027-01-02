@@ -4,6 +4,7 @@
 #include "scene/me_entity.h"
 #include "editor/me_asset_editor.h"
 #include "core/containers/me_hybrid_array.h"
+#include "core/me_filesystem.h"
 
 struct InspectorWindow
 {
@@ -18,7 +19,7 @@ struct EditorContext
     meEntityHandle editorSelectedObj = {}; // TODO: will be multiple in the future
 	AssetEditorContext assetEditor = {};
 
-	bool showProjectSettings = false;
+	meFsPath editProjectSettingsPath = {};
 	bool showUserSettings = false;
 };
 

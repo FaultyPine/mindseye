@@ -27,7 +27,8 @@ struct meEntityGlobals;
 inline const char* ME_USERCONFIG_FILENAME = "mindseye.config";
 struct MEREFLECT(type) meUserConfig
 {
-	meFsPath projectRootConfigFile = {};
+    // path to a serialized meAppConfig, which gets loaded by default on engine init
+	meFsPath defaultProjectFile = {};
 };
 
 struct MEREFLECT(type) meAppConfig
